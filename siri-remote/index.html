@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Learn your Apple TV remote</title>
+<meta name="description" content="Hold your real Apple TV remote and tap the same button on the picture to learn what it does.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TV Remote">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f4f4f6">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<style>
+  :root{
+    --ink:#000; --ink2:#1c1c1e; --bg:#f4f4f6; --card:#fff;
+    --blue:#0a5bd3; --blue-glow:rgba(10,91,211,.45);
+    --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
+  }
+  html{font-size:100%;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  /* Follows the iPhone's Text Size (Dynamic Type) setting in Safari */
+  @supports (font: -apple-system-body){ html{font:-apple-system-body} }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
+    font-size:1.3rem;line-height:1.35;-webkit-tap-highlight-color:transparent}
+  button{font:inherit;color:inherit}
+  .screen{display:none;min-height:100vh;min-height:100dvh;
+    padding:calc(var(--safe-t) + 16px) 20px calc(var(--safe-b) + 20px)}
+  .screen.show{display:flex;flex-direction:column}
+  h1,h2{margin:0;line-height:1.15;letter-spacing:-.01em}
+
+  .big-btn{display:block;width:100%;min-height:76px;border:0;border-radius:20px;
+    background:var(--blue);color:#fff;font-size:1.6rem;font-weight:700;padding:14px 20px;
+    cursor:pointer;touch-action:manipulation;box-shadow:0 4px 0 #063c8c}
+  .big-btn:active{transform:translateY(2px);box-shadow:0 2px 0 #063c8c}
+  .plain-btn{min-height:60px;border:3px solid var(--ink);border-radius:16px;background:var(--card);
+    font-size:1.25rem;font-weight:700;padding:10px 18px;cursor:pointer;touch-action:manipulation}
+  :focus-visible{outline:4px solid var(--blue);outline-offset:3px}
+
+  /* ---------- Start ---------- */
+  #start{gap:22px;max-width:640px;margin:0 auto}
+  #start h1{font-size:2.3rem;font-weight:800;margin-top:8px}
+  #start .lead{font-size:1.45rem;margin:0}
+  .toggle{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;
+    min-height:76px;border:3px solid var(--ink);border-radius:20px;background:var(--card);
+    padding:10px 16px 10px 20px;font-size:1.4rem;font-weight:700;cursor:pointer;touch-action:manipulation;text-align:left}
+  .switch{flex:none;width:84px;height:48px;border-radius:24px;background:#8e8e93;position:relative;transition:background .2s}
+  .switch::after{content:"";position:absolute;top:4px;left:4px;width:40px;height:40px;border-radius:50%;background:#fff;
+    box-shadow:0 2px 4px rgba(0,0,0,.35);transition:left .2s}
+  .toggle[aria-pressed="true"] .switch{background:#167a2f}
+  .toggle[aria-pressed="true"] .switch::after{left:40px}
+  .toggle .state{font-weight:600;font-size:1.1rem;display:block}
+  .tip{background:var(--card);border-radius:20px;padding:16px 18px;border:2px solid #c7c7cc}
+  .tip h2{font-size:1.35rem;margin-bottom:6px}
+  .tip p{margin:0;font-size:1.2rem}
+  .share-ico{display:inline-block;width:1.1em;height:1.1em;vertical-align:-0.15em}
+  .credit{margin-top:auto;font-size:1rem;color:#3a3a3c;text-align:center;padding-top:8px}
+
+  /* ---------- Remote ---------- */
+  #remote{padding-left:8px;padding-right:8px;padding-bottom:calc(var(--safe-b) + 8px);gap:6px}
+  .bar{display:flex;align-items:center;gap:10px;padding:0 6px}
+  .bar h1{font-size:1.5rem;font-weight:800;flex:1}
+  .bar .plain-btn{min-height:52px;padding:6px 14px;font-size:1.1rem}
+  .remote-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+  #remoteSvg{width:100%;height:100%;max-height:calc(100dvh - var(--safe-t) - var(--safe-b) - 90px);display:block}
+  @supports not (height:100dvh){ #remoteSvg{max-height:calc(100vh - 110px)} }
+  .btn{cursor:pointer;touch-action:manipulation;outline:none}
+  .btn .hl{opacity:0;pointer-events:none}
+  .btn.on .hl,.btn:focus-visible .hl{opacity:1}
+  .btn.on .hl{animation:pulse .7s ease-out 1}
+  .btn.on .face{animation:press .35s ease-out 1;transform-box:fill-box;transform-origin:center}
+  @keyframes pulse{0%{opacity:0;stroke-width:2}35%{opacity:1;stroke-width:14}100%{opacity:1;stroke-width:8}}
+  @keyframes press{0%{transform:scale(1)}40%{transform:scale(.93)}100%{transform:scale(1)}}
+
+  /* ---------- Explainer ---------- */
+  #learn{gap:16px;max-width:640px;margin:0 auto}
+  #learn .kicker{font-size:1.15rem;font-weight:700;color:#3a3a3c;margin:0}
+  #learn h1{font-size:1.9rem;font-weight:800}
+  .where{display:flex;align-items:center;gap:14px}
+  .where svg{flex:none;width:118px;height:118px;border-radius:18px;background:#e5e5ea}
+  #sentence{font-size:1.7rem;font-weight:700;margin:0;line-height:1.3}
+  .now{font-size:1.35rem;margin:0;background:#fff4c2;border-radius:14px;padding:12px 14px;border:2px solid #b38f00}
+  .note{font-size:1.1rem;color:#2c2c2e;margin:0}
+  .actions{display:flex;flex-direction:column;gap:12px;margin-top:auto}
+
+  /* ---------- Mini TV animations ---------- */
+  .tv{position:relative;width:100%;max-width:440px;margin:0 auto;aspect-ratio:16/9;background:#0b1020;
+    border:8px solid #1c1c1e;border-radius:14px;overflow:hidden;color:#fff;font-weight:700}
+  @supports not (aspect-ratio:16/9){ .tv{height:200px} }
+  .tv .cap{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:1.05rem}
+  .grid{position:absolute;inset:8% 10% 18% 10%}
+  .cell{position:absolute;width:33.333%;height:33.333%;padding:5px}
+  .cell i{display:block;width:100%;height:100%;border-radius:8px;background:#34405c}
+  .cell:nth-child(1){left:0;top:0}.cell:nth-child(2){left:33.333%;top:0}.cell:nth-child(3){left:66.666%;top:0}
+  .cell:nth-child(4){left:0;top:33.333%}.cell:nth-child(5){left:33.333%;top:33.333%}.cell:nth-child(6){left:66.666%;top:33.333%}
+  .cell:nth-child(7){left:0;top:66.666%}.cell:nth-child(8){left:33.333%;top:66.666%}.cell:nth-child(9){left:66.666%;top:66.666%}
+  .sel{position:absolute;left:0;top:0;width:33.333%;height:33.333%;border:4px solid #fff;border-radius:11px;
+    box-shadow:0 0 14px rgba(255,255,255,.8);transform:translate(100%,100%);animation-duration:2.4s;animation-iteration-count:infinite;animation-timing-function:ease-in-out}
+  .m-up .sel{animation-name:mvU}.m-down .sel{animation-name:mvD}.m-left .sel{animation-name:mvL}.m-right .sel{animation-name:mvR}
+  @keyframes mvU{0%,30%{transform:translate(100%,100%)}50%,90%{transform:translate(100%,0)}100%{transform:translate(100%,100%)}}
+  @keyframes mvD{0%,30%{transform:translate(100%,100%)}50%,90%{transform:translate(100%,200%)}100%{transform:translate(100%,100%)}}
+  @keyframes mvL{0%,30%{transform:translate(100%,100%)}50%,90%{transform:translate(0,100%)}100%{transform:translate(100%,100%)}}
+  @keyframes mvR{0%,30%{transform:translate(100%,100%)}50%,90%{transform:translate(200%,100%)}100%{transform:translate(100%,100%)}}
+  .opener{position:absolute;left:33.333%;top:33.333%;width:33.333%;height:33.333%;padding:5px;animation:openUp 2.6s ease-in-out infinite}
+  .opener i{display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:8px;background:#e8eefc;color:#0b1020;font-style:normal;font-size:1.1rem;border:4px solid #fff}
+  @keyframes openUp{0%,25%{transform:scale(1)}32%{transform:scale(.9)}40%{transform:scale(1)}65%,92%{transform:scale(3.1);opacity:1}100%{transform:scale(1);opacity:1}}
+  .m-center .sel{display:block}
+  .tv .pic{position:absolute;inset:0;background:linear-gradient(160deg,#3d7bd9,#7cc0f0 45%,#5fa35a 46%,#2f6b31);animation:tvPower 3.2s infinite}
+  .tv .pic::after{content:"";position:absolute;width:18%;aspect-ratio:1;border-radius:50%;background:#ffe27a;left:68%;top:12%}
+  @keyframes tvPower{0%,20%{opacity:0;transform:scaleY(.02)}32%{opacity:1;transform:scaleY(1)}75%{opacity:1;transform:scaleY(1)}85%,100%{opacity:0;transform:scaleY(.02)}}
+  .swap{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font-size:1.6rem}
+  .swap span{position:absolute;left:0;right:0;text-shadow:0 2px 6px #000}
+  .pw-on{animation:showMid 3.2s infinite}.pw-off{animation:showEnds 3.2s infinite}
+  @keyframes showMid{0%,25%{opacity:0}32%,75%{opacity:1}82%,100%{opacity:0}}
+  @keyframes showEnds{0%,20%{opacity:1}26%,82%{opacity:0}88%,100%{opacity:1}}
+  .panel{position:absolute;inset:0;padding:10%}
+  .panel.front{background:#22304f;animation:slideAway 2.8s ease-in-out infinite;display:flex;flex-direction:column;gap:8%}
+  .panel.front b{display:block;height:40%;border-radius:8px;background:#5b6f99}
+  .panel.front s{display:block;height:12%;width:70%;border-radius:6px;background:#8ea0c4;text-decoration:none}
+  @keyframes slideAway{0%,30%{transform:translateX(0)}55%,90%{transform:translateX(105%)}100%{transform:translateX(0)}}
+  .back-arrow{position:absolute;left:4%;top:50%;transform:translateY(-50%);font-size:3rem;line-height:1;animation:blinkA 2.8s infinite;text-shadow:0 2px 6px #000}
+  @keyframes blinkA{0%,25%{opacity:1}55%,100%{opacity:0}}
+  .center-ico{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);width:40%;height:auto}
+  .play-state{position:absolute;left:0;right:0;top:12%;text-align:center}
+  .play-state span{position:absolute;left:0;right:0;font-size:1.5rem}
+  .ps-a{animation:half1 3s infinite}.ps-b{animation:half2 3s infinite}
+  @keyframes half1{0%,48%{opacity:1}50%,100%{opacity:0}}
+  @keyframes half2{0%,48%{opacity:0}50%,100%{opacity:1}}
+  .progress{position:absolute;left:8%;right:8%;bottom:24%;height:12px;border-radius:6px;background:#3a4560;overflow:hidden}
+  .progress i{display:block;height:100%;width:0;background:#fff;animation:prog 3s linear infinite}
+  @keyframes prog{0%{width:10%}48%{width:55%}100%{width:55%}}
+  .spk{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);width:46%;height:auto}
+  .wave{animation:half1 3s infinite}.slash{animation:half2 3s infinite}
+  .bars{position:absolute;left:18%;right:18%;bottom:22%;height:26%;display:flex;align-items:flex-end;gap:6%}
+  .bars i{flex:1;background:#3a4560;border-radius:4px}
+  .bars i:nth-child(1){height:20%}.bars i:nth-child(2){height:40%}.bars i:nth-child(3){height:60%}.bars i:nth-child(4){height:80%}.bars i:nth-child(5){height:100%}
+  .vol-up .bars i{animation:barOn 3s infinite}
+  .vol-down .bars i{animation:barOff 3s infinite}
+  .bars i:nth-child(2){animation-delay:.3s!important}.bars i:nth-child(3){animation-delay:.6s!important}.bars i:nth-child(4){animation-delay:.9s!important}.bars i:nth-child(5){animation-delay:1.2s!important}
+  .vol-down .bars i:nth-child(5){animation-delay:0s!important}.vol-down .bars i:nth-child(4){animation-delay:.3s!important}.vol-down .bars i:nth-child(3){animation-delay:.6s!important}.vol-down .bars i:nth-child(2){animation-delay:.9s!important}.vol-down .bars i:nth-child(1){animation-delay:1.2s!important}
+  @keyframes barOn{0%{background:#3a4560}10%,85%{background:#fff}100%{background:#3a4560}}
+  @keyframes barOff{0%{background:#fff}10%,85%{background:#3a4560}100%{background:#fff}}
+  .vol-up .spk,.vol-down .spk{top:36%;width:32%}
+  .steps{position:absolute;left:4%;right:4%;bottom:8%;display:flex;gap:3%}
+  .steps span{flex:1;text-align:center;border-radius:10px;padding:6px 2px;background:#2a3350;font-size:1.05rem;opacity:.55}
+  .steps span:nth-child(1){animation:st1 3.6s infinite}.steps span:nth-child(2){animation:st2 3.6s infinite}.steps span:nth-child(3){animation:st3 3.6s infinite}
+  @keyframes st1{0%,32%{opacity:1;background:var(--blue)}34%,100%{opacity:.55;background:#2a3350}}
+  @keyframes st2{0%,32%{opacity:.55;background:#2a3350}34%,65%{opacity:1;background:var(--blue)}67%,100%{opacity:.55;background:#2a3350}}
+  @keyframes st3{0%,65%{opacity:.55;background:#2a3350}67%,100%{opacity:1;background:var(--blue)}}
+  .bubble{position:absolute;left:50%;top:10%;transform:translateX(-50%);background:#fff;color:#0b1020;border-radius:16px;padding:6px 14px;font-size:1.1rem;white-space:nowrap;animation:st2b 3.6s infinite}
+  @keyframes st2b{0%,32%{opacity:0}36%,65%{opacity:1}69%,100%{opacity:0}}
+  .mic{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);width:22%;height:auto}
+
+  @media (prefers-reduced-motion: reduce){
+    .btn.on .hl,.btn.on .face{animation:none}
+  }
+  @media (min-width:700px){ #remoteSvg{max-width:520px} }
+</style>
+</head>
+<body>
+
+<!-- ============ START ============ -->
+<section id="start" class="screen" aria-labelledby="startTitle">
+  <h1 id="startTitle">Learn your Apple&nbsp;TV remote</h1>
+  <p class="lead">Hold your real remote in your hand. Then tap the same button on the picture.</p>
+  <button class="big-btn" id="startBtn" type="button">Start</button>
+  <button class="toggle" id="readToggle" type="button" aria-pressed="false">
+    <span>Read aloud<span class="state" id="readState">Off</span></span>
+    <span class="switch" aria-hidden="true"></span>
+  </button>
+  <div class="tip" id="homeTip">
+    <h2>Keep it on your phone</h2>
+    <p>Tap the Share button
+      <svg class="share-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      in Safari, then tap <b>Add to Home Screen</b>.</p>
+  </div>
+  <p class="credit">© 2026 SilberWerks</p>
+</section>
+
+<!-- ============ REMOTE ============ -->
+<section id="remote" class="screen" aria-labelledby="remoteTitle">
+  <div class="bar">
+    <button class="plain-btn" type="button" id="toStart" aria-label="Back to start">‹ Start</button>
+    <h1 id="remoteTitle">Tap a button</h1>
+  </div>
+  <div class="remote-wrap">
+<svg id="remoteSvg" viewBox="8 0 322 760" role="group" aria-label="Picture of the Apple TV remote. Tap a button to learn it." preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <linearGradient id="alu" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f3f4f6"/><stop offset=".45" stop-color="#dcdee2"/><stop offset="1" stop-color="#b9bcc2"/>
+    </linearGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#a7aab0"/><stop offset=".5" stop-color="#d6d8dc"/><stop offset="1" stop-color="#8d9096"/>
+    </linearGradient>
+    <radialGradient id="padG" cx=".5" cy=".4" r=".6">
+      <stop offset="0" stop-color="#2a2a2d"/><stop offset="1" stop-color="#0e0e10"/>
+    </radialGradient>
+    <radialGradient id="btnG" cx=".5" cy=".35" r=".7">
+      <stop offset="0" stop-color="#2b2b2e"/><stop offset="1" stop-color="#121214"/>
+    </radialGradient>
+    <linearGradient id="pwrG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fafafa"/><stop offset="1" stop-color="#cfd1d5"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+
+  <!-- body: right side face visible (slight 3/4 view), then the front face -->
+  <rect x="200" y="30" width="74" height="716" rx="34" fill="url(#side)"/>
+  <rect x="40" y="20" width="212" height="722" rx="36" fill="url(#alu)" stroke="#8f9297" stroke-width="2"/>
+  <!-- mic hole -->
+  <rect x="139" y="58" width="12" height="5" rx="2.5" fill="#1d1d1f"/>
+
+  <!-- POWER -->
+  <g class="btn" data-k="power" tabindex="0" role="button" aria-label="Power button">
+    <circle class="hit" cx="210" cy="61" r="34" fill="#000" fill-opacity="0"/>
+    <circle class="hl" cx="210" cy="61" r="27" fill="none" stroke="var(--blue)" stroke-width="8"/>
+    <g class="face">
+      <circle cx="210" cy="61" r="18" fill="url(#pwrG)" stroke="#8f9297" stroke-width="2"/>
+      <path d="M204.5 56.5a8 8 0 1 0 11 0" fill="none" stroke="#1d1d1f" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M210 52v8" stroke="#1d1d1f" stroke-width="2.2" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <!-- CLICKPAD base -->
+  <circle cx="145" cy="197" r="99" fill="#7d8086" opacity=".35"/>
+  <circle cx="145" cy="197" r="97" fill="url(#padG)"/>
+  <circle cx="145" cy="197" r="58" fill="#050506" opacity=".6"/>
+
+  <!-- ring zones -->
+  <g class="btn ring" data-k="up" tabindex="0" role="button" aria-label="Top of the circle">
+    <path class="hit" d="M76.41 128.41A97 97 0 0 1 213.59 128.41L184.6 157.4A56 56 0 0 0 105.4 157.4Z" fill="#000" fill-opacity="0"/>
+    <path class="hl" d="M76.41 128.41A97 97 0 0 1 213.59 128.41L184.6 157.4A56 56 0 0 0 105.4 157.4Z" fill="var(--blue)" fill-opacity=".75" stroke="#7fb2ff" stroke-width="4"/>
+    <path class="hl" d="M145 116l-12 14h24z" fill="#fff"/>
+    <circle cx="145" cy="111" r="2.6" fill="#f2f2f2"/>
+  </g>
+  <g class="btn ring" data-k="right" tabindex="0" role="button" aria-label="Right side of the circle">
+    <path class="hit" d="M213.59 128.41A97 97 0 0 1 213.59 265.59L184.6 236.6A56 56 0 0 0 184.6 157.4Z" fill="#000" fill-opacity="0"/>
+    <path class="hl" d="M213.59 128.41A97 97 0 0 1 213.59 265.59L184.6 236.6A56 56 0 0 0 184.6 157.4Z" fill="var(--blue)" fill-opacity=".75" stroke="#7fb2ff" stroke-width="4"/>
+    <path class="hl" d="M226 197l-14 -12v24z" fill="#fff"/>
+    <circle cx="231" cy="197" r="2.6" fill="#f2f2f2"/>
+  </g>
+  <g class="btn ring" data-k="down" tabindex="0" role="button" aria-label="Bottom of the circle">
+    <path class="hit" d="M213.59 265.59A97 97 0 0 1 76.41 265.59L105.4 236.6A56 56 0 0 0 184.6 236.6Z" fill="#000" fill-opacity="0"/>
+    <path class="hl" d="M213.59 265.59A97 97 0 0 1 76.41 265.59L105.4 236.6A56 56 0 0 0 184.6 236.6Z" fill="var(--blue)" fill-opacity=".75" stroke="#7fb2ff" stroke-width="4"/>
+    <path class="hl" d="M145 278l-12 -14h24z" fill="#fff"/>
+    <circle cx="145" cy="283" r="2.6" fill="#f2f2f2"/>
+  </g>
+  <g class="btn ring" data-k="left" tabindex="0" role="button" aria-label="Left side of the circle">
+    <path class="hit" d="M76.41 265.59A97 97 0 0 1 76.41 128.41L105.4 157.4A56 56 0 0 0 105.4 236.6Z" fill="#000" fill-opacity="0"/>
+    <path class="hl" d="M76.41 265.59A97 97 0 0 1 76.41 128.41L105.4 157.4A56 56 0 0 0 105.4 236.6Z" fill="var(--blue)" fill-opacity=".75" stroke="#7fb2ff" stroke-width="4"/>
+    <path class="hl" d="M64 197l14 -12v24z" fill="#fff"/>
+    <circle cx="59" cy="197" r="2.6" fill="#f2f2f2"/>
+  </g>
+  <g class="btn" data-k="center" tabindex="0" role="button" aria-label="Middle of the circle">
+    <circle class="hit" cx="145" cy="197" r="55" fill="#000" fill-opacity="0"/>
+    <g class="face"><circle cx="145" cy="197" r="54" fill="url(#btnG)" stroke="#000" stroke-width="2"/></g>
+    <circle class="hl" cx="145" cy="197" r="50" fill="var(--blue)" fill-opacity=".55" stroke="#7fb2ff" stroke-width="6"/>
+  </g>
+
+  <!-- BACK -->
+  <g class="btn" data-k="back" tabindex="0" role="button" aria-label="Back button">
+    <circle class="hit" cx="97" cy="343" r="43" fill="#000" fill-opacity="0"/>
+    <circle class="hl" cx="97" cy="343" r="44" fill="none" stroke="var(--blue)" stroke-width="8"/>
+    <g class="face"><circle cx="97" cy="343" r="37" fill="url(#btnG)"/>
+      <path d="M102 332l-10 11 10 11" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+  </g>
+  <!-- TV -->
+  <g class="btn" data-k="tv" tabindex="0" role="button" aria-label="TV button">
+    <circle class="hit" cx="193" cy="343" r="43" fill="#000" fill-opacity="0"/>
+    <circle class="hl" cx="193" cy="343" r="44" fill="none" stroke="var(--blue)" stroke-width="8"/>
+    <g class="face"><circle cx="193" cy="343" r="37" fill="url(#btnG)"/>
+      <rect x="182" y="335" width="22" height="14" rx="2" fill="none" stroke="#f2f2f2" stroke-width="2.6"/>
+      <path d="M186 353h14" stroke="#f2f2f2" stroke-width="2.6" stroke-linecap="round"/></g>
+  </g>
+  <!-- PLAY/PAUSE -->
+  <g class="btn" data-k="play" tabindex="0" role="button" aria-label="Play and Pause button">
+    <circle class="hit" cx="97" cy="434" r="43" fill="#000" fill-opacity="0"/>
+    <circle class="hl" cx="97" cy="434" r="44" fill="none" stroke="var(--blue)" stroke-width="8"/>
+    <g class="face"><circle cx="97" cy="434" r="37" fill="url(#btnG)"/>
+      <path d="M84 425v18l13-9z" fill="none" stroke="#f2f2f2" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M103 425v18M110 425v18" stroke="#f2f2f2" stroke-width="2.6" stroke-linecap="round"/></g>
+  </g>
+  <!-- MUTE -->
+  <g class="btn" data-k="mute" tabindex="0" role="button" aria-label="Mute button">
+    <circle class="hit" cx="97" cy="525" r="43" fill="#000" fill-opacity="0"/>
+    <circle class="hl" cx="97" cy="525" r="44" fill="none" stroke="var(--blue)" stroke-width="8"/>
+    <g class="face"><circle cx="97" cy="525" r="37" fill="url(#btnG)"/>
+      <path d="M86 520h5l8-7v24l-8-7h-5z" fill="none" stroke="#f2f2f2" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M85 512l24 26" stroke="#f2f2f2" stroke-width="2.6" stroke-linecap="round"/></g>
+  </g>
+  <!-- VOLUME rocker (one pill, two targets) -->
+  <rect x="156" y="397" width="74" height="167" rx="37" fill="url(#btnG)"/>
+  <g class="btn" data-k="volup" tabindex="0" role="button" aria-label="Volume up, plus">
+    <path class="hit" d="M150 480V430a43 43 0 0 1 86 0V480Z" fill="#000" fill-opacity="0"/>
+    <path class="hl" d="M150 482V434a43 43 0 0 1 86 0V482Z" fill="none" stroke="var(--blue)" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M193 422v20M183 432h20" stroke="#f2f2f2" stroke-width="2.8" stroke-linecap="round"/>
+  </g>
+  <g class="btn" data-k="voldown" tabindex="0" role="button" aria-label="Volume down, minus">
+    <path class="hit" d="M150 481V531a43 43 0 0 0 86 0V481Z" fill="#000" fill-opacity="0"/>
+    <path class="hl" d="M150 479V527a43 43 0 0 0 86 0V479Z" fill="none" stroke="var(--blue)" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M183 528h20" stroke="#f2f2f2" stroke-width="2.8" stroke-linecap="round"/>
+  </g>
+
+  <!-- SIRI: thin pill on the right side edge -->
+  <g class="btn" data-k="siri" tabindex="0" role="button" aria-label="Siri button, on the right side">
+    <rect class="hit" x="250" y="132" width="78" height="150" rx="16" fill="#000" fill-opacity="0"/>
+    <rect class="hl" x="248" y="138" width="34" height="138" rx="17" fill="none" stroke="var(--blue)" stroke-width="8"/>
+    <g class="face">
+      <rect x="256" y="148" width="17" height="118" rx="8.5" fill="#c3c6cb" stroke="#7d8086" stroke-width="2"/>
+      <rect x="262.2" y="196" width="4.6" height="9" rx="2.3" fill="none" stroke="#1d1d1f" stroke-width="1.6"/>
+      <path d="M260.5 203a4 4 0 0 0 8 0M264.5 207v3" fill="none" stroke="#1d1d1f" stroke-width="1.6" stroke-linecap="round"/>
+    </g>
+    <path d="M285 207h10" stroke="#3a3a3c" stroke-width="2.5" stroke-linecap="round"/>
+    <text x="298" y="200" font-size="17" font-weight="700" fill="#000" font-family="-apple-system,Helvetica,Arial,sans-serif">Siri</text>
+    <text x="298" y="221" font-size="13" font-weight="600" fill="#1c1c1e" font-family="-apple-system,Helvetica,Arial,sans-serif">side</text>
+  </g>
+</svg>
+  </div>
+</section>
+
+<!-- ============ EXPLAINER ============ -->
+<section id="learn" class="screen" aria-live="polite">
+  <p class="kicker">You tapped</p>
+  <div class="where">
+    <svg id="thumb" viewBox="0 0 10 10" aria-hidden="true"></svg>
+    <h1 id="learnTitle">Button</h1>
+  </div>
+  <p id="sentence"></p>
+  <div id="anim" aria-hidden="true"></div>
+  <p class="note" id="note" hidden></p>
+  <p class="now" id="nowLine">Now press that same button on your real remote.</p>
+  <div class="actions">
+    <button class="plain-btn" type="button" id="againBtn" hidden>🔊 Hear it again</button>
+    <button class="big-btn" type="button" id="doneBtn">Done — back to the remote</button>
+  </div>
+</section>
+
+<script>
+(function(){
+  "use strict";
+  var SOUND_NOTE = "On some TVs these sound buttons may not work. If so, use your TV’s own remote.";
+  var NOW = "Now press that same button on your real remote.";
+  var B = {
+    power:  {t:"Power button", s:"Hold this to turn the TV and Apple TV on or off.", a:"power", v:"160 11 100 100"},
+    up:     {t:"Top of the circle", s:"Press the top of the circle to move up.", a:"m-up", v:"40 92 210 210"},
+    down:   {t:"Bottom of the circle", s:"Press the bottom of the circle to move down.", a:"m-down", v:"40 92 210 210"},
+    left:   {t:"Left side of the circle", s:"Press the left of the circle to move left.", a:"m-left", v:"40 92 210 210"},
+    right:  {t:"Right side of the circle", s:"Press the right of the circle to move right.", a:"m-right", v:"40 92 210 210"},
+    center: {t:"Middle of the circle", s:"Press the middle to choose the highlighted thing.", a:"m-center", v:"40 92 210 210"},
+    back:   {t:"Back button", s:"Press once to go back one screen. Hold it to go to the Home Screen.", a:"back", v:"22 268 150 150"},
+    tv:     {t:"TV button", s:"Press this to open the Apple TV app.", a:"tv", v:"118 268 150 150"},
+    play:   {t:"Play/Pause button", s:"Press this to start or pause what you are watching.", a:"play", v:"22 359 150 150"},
+    mute:   {t:"Mute button", s:"Press this to silence the sound. Press again to bring it back.", a:"mute", v:"22 450 150 150", n:SOUND_NOTE},
+    volup:  {t:"Volume up (+)", s:"Press this to turn the sound up.", a:"vol-up", v:"118 360 150 150", n:SOUND_NOTE},
+    voldown:{t:"Volume down (−)", s:"Press this to turn the sound down.", a:"vol-down", v:"118 405 150 150", n:SOUND_NOTE},
+    siri:   {t:"Siri button (on the side)", s:"Hold this button, say what you want, then let go.", a:"siri", v:"165 122 170 170",
+             now:"Now press that same button on your real remote. It is on the right side."}
+  };
+  var SPK = '<svg class="spk" viewBox="0 0 120 80" aria-hidden="true"><path d="M20 30h14l20-16v52L34 50H20z" fill="#fff"/>';
+  var A = {
+    power: '<div class="tv"><div class="pic"></div><div class="swap"><span class="pw-off">TV off</span><span class="pw-on">TV on</span></div></div>',
+    grid: function(cls){ return '<div class="tv '+cls+'"><div class="grid">'+new Array(10).join('<div class="cell"><i></i></div>')+'<div class="sel"></div></div></div>'; },
+    center: '<div class="tv m-center"><div class="grid">'+new Array(10).join('<div class="cell"><i></i></div>')+'<div class="opener"><i>✓</i></div></div><div class="cap">Opens it</div></div>',
+    back: '<div class="tv"><div class="panel"><div class="grid">'+new Array(10).join('<div class="cell"><i></i></div>')+'</div></div><div class="panel front"><b></b><s></s><s></s></div><div class="back-arrow">‹</div></div>',
+    tv: '<div class="tv"><div class="grid">'+new Array(10).join('<div class="cell"><i></i></div>')+'<div class="opener"><i>TV</i></div></div><div class="cap">Apple TV app opens</div></div>',
+    play: '<div class="tv"><div class="play-state"><span class="ps-a">▶ Playing</span><span class="ps-b">❚❚ Paused</span></div><div class="progress"><i></i></div></div>',
+    mute: '<div class="tv">'+SPK+'<path class="wave" d="M66 28a16 16 0 0 1 0 24M76 18a30 30 0 0 1 0 44" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path class="slash" d="M66 24l34 34M100 24 66 58" stroke="#ff6b6b" stroke-width="7" stroke-linecap="round"/></svg><div class="cap"><span class="wave">Sound on</span></div><div class="cap"><span class="slash">Sound off</span></div></div>',
+    vol: function(cls,word){ return '<div class="tv '+cls+'">'+SPK+'<path d="M66 28a16 16 0 0 1 0 24M76 18a30 30 0 0 1 0 44" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/></svg><div class="bars"><i></i><i></i><i></i><i></i><i></i></div><div class="cap">'+word+'</div></div>'; },
+    siri: '<div class="tv"><div class="bubble">Say what you want</div><svg class="mic" viewBox="0 0 40 60" aria-hidden="true"><rect x="12" y="4" width="16" height="30" rx="8" fill="#fff"/><path d="M6 28a14 14 0 0 0 28 0M20 42v12" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg><div class="steps"><span>1. Hold</span><span>2. Speak</span><span>3. Let go</span></div></div>'
+  };
+  function animFor(k){
+    var a = B[k].a;
+    if (a.indexOf("m-")===0 && a!=="m-center") return A.grid(a);
+    if (a==="m-center") return A.center;
+    if (a==="vol-up") return A.vol("vol-up","Louder");
+    if (a==="vol-down") return A.vol("vol-down","Quieter");
+    return A[a];
+  }
+
+  // ---- Read aloud (local speechSynthesis only) ----
+  var KEY = "tvremote.readAloud", readOn = false;
+  try { readOn = localStorage.getItem(KEY) === "1"; } catch(e) {}
+  var toggle = document.getElementById("readToggle"), stateEl = document.getElementById("readState");
+  function paintToggle(){ toggle.setAttribute("aria-pressed", readOn ? "true":"false"); stateEl.textContent = readOn ? "On" : "Off"; }
+  function speak(text){
+    if (!readOn || !("speechSynthesis" in window)) return false;
+    try {
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.rate = 0.9; u.lang = "en-US";
+      window.speechSynthesis.speak(u);
+      return true;
+    } catch(e) { return false; }
+  }
+  window.__speak = speak;
+  toggle.addEventListener("click", function(){
+    readOn = !readOn;
+    try { localStorage.setItem(KEY, readOn ? "1" : "0"); } catch(e) {}
+    paintToggle();
+    if (readOn) speak("Read aloud is on.");
+    else if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  });
+  paintToggle();
+
+  // hide the Add to Home Screen tip once it is already on the Home Screen
+  if (window.navigator.standalone || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)) {
+    document.getElementById("homeTip").hidden = true;
+  }
+
+  // ---- Screens via #hash (so Safari's back swipe works too) ----
+  var screens = { start: document.getElementById("start"), remote: document.getElementById("remote"), learn: document.getElementById("learn") };
+  var cameFromRemote = false;
+  function show(name){
+    for (var s in screens) screens[s].classList.toggle("show", s === name);
+    window.scrollTo(0,0);
+  }
+  function clearOn(){ var on = document.querySelectorAll(".btn.on"); for (var i=0;i<on.length;i++) on[i].classList.remove("on"); }
+  function route(){
+    var h = location.hash.replace(/^#/, "");
+    if (h === "remote") { clearOn(); busy = false; show("remote"); return; }
+    var m = /^learn-(\w+)$/.exec(h);
+    if (m && B[m[1]]) { renderLearn(m[1]); show("learn"); return; }
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    show("start");
+  }
+  window.addEventListener("hashchange", route);
+
+  var svg = document.getElementById("remoteSvg");
+  function renderLearn(k){
+    var b = B[k];
+    document.getElementById("learnTitle").textContent = b.t;
+    document.getElementById("sentence").textContent = b.s;
+    document.getElementById("nowLine").textContent = b.now || NOW;
+    var note = document.getElementById("note");
+    if (b.n) { note.textContent = b.n; note.hidden = false; } else { note.hidden = true; }
+    document.getElementById("anim").innerHTML = animFor(k);
+    document.getElementById("againBtn").hidden = !readOn;
+    // thumbnail: a zoomed copy of the remote with this button lit
+    var th = document.getElementById("thumb");
+    th.setAttribute("viewBox", b.v);
+    th.innerHTML = svg.innerHTML;
+    var g = th.querySelector('[data-k="'+k+'"]');
+    if (g) g.classList.add("on");
+    var all = th.querySelectorAll("[tabindex]");
+    for (var i=0;i<all.length;i++){ all[i].removeAttribute("tabindex"); all[i].removeAttribute("role"); }
+  }
+
+  var busy = false;
+  function pick(k){
+    if (busy) return;
+    busy = true;
+    clearOn();
+    var g = svg.querySelector('[data-k="'+k+'"]');
+    if (g) g.classList.add("on");
+    speak(B[k].s);           // speak inside the tap so iPhone allows it
+    cameFromRemote = true;
+    setTimeout(function(){ location.hash = "learn-" + k; }, 650);
+  }
+  var btns = svg.querySelectorAll(".btn");
+  for (var i=0;i<btns.length;i++){
+    (function(el){
+      el.addEventListener("click", function(e){ e.preventDefault(); pick(el.getAttribute("data-k")); });
+      el.addEventListener("keydown", function(e){ if (e.key==="Enter"||e.key===" ") { e.preventDefault(); pick(el.getAttribute("data-k")); } });
+    })(btns[i]);
+  }
+
+  document.getElementById("startBtn").addEventListener("click", function(){ location.hash = "remote"; });
+  document.getElementById("toStart").addEventListener("click", function(){ location.hash = ""; });
+  document.getElementById("doneBtn").addEventListener("click", function(){
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (cameFromRemote) { cameFromRemote = false; history.back(); }
+    else location.replace("#remote");
+  });
+  document.getElementById("againBtn").addEventListener("click", function(){
+    var m = /^#learn-(\w+)$/.exec(location.hash); if (m) speak(B[m[1]].s);
+  });
+
+  route();
+})();
+</script>
+</body>
+</html>

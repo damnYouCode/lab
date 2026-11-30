@@ -1,0 +1,255 @@
+/* Dart Dodger leaderboard overlay. Kid-friendly, large taps, no typed names. */
+#dd-board-btn {
+  position: absolute;
+  left: calc(env(safe-area-inset-left, 0px) + 12px);
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  z-index: 4;
+  min-width: 118px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 228, 92, 0.95);
+  background: rgba(20, 14, 40, 0.72);
+  color: #ffe45c;
+  font: 800 13px/1 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+  letter-spacing: 0.4px;
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+#dd-board-btn.hide { display: none; }
+#dd-board-btn:focus-visible { outline: 3px solid #7ff6ff; outline-offset: 2px; }
+
+#dd-board {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  background: rgba(8, 6, 20, 0.62);
+  pointer-events: auto;
+  touch-action: auto;
+  -webkit-overflow-scrolling: touch;
+}
+#dd-board.open { display: flex; }
+
+#dd-board * {
+  box-sizing: border-box;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#dd-board .dd-card {
+  width: min(720px, 100%);
+  height: min(360px, 100%);
+  max-height: 100%;
+  background: linear-gradient(180deg, rgba(36, 26, 70, 0.98), rgba(16, 12, 36, 0.98));
+  border: 2px solid rgba(159, 232, 255, 0.7);
+  border-radius: 18px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font: 700 14px/1.25 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 10px 14px 12px;
+}
+
+#dd-board .dd-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  min-height: 32px;
+}
+#dd-board .dd-title {
+  flex: 1;
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: 0.3px;
+  color: #ffe45c;
+  text-align: center;
+}
+#dd-board .dd-sub {
+  margin: 2px 0 8px;
+  text-align: center;
+  color: #cfe9ff;
+  font-weight: 600;
+  font-size: 12px;
+}
+#dd-board .dd-x,
+#dd-board .dd-back {
+  appearance: none;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  background: rgba(20, 14, 40, 0.5);
+  color: #fff;
+  border-radius: 12px;
+  min-width: 44px;
+  height: 36px;
+  padding: 0 10px;
+  font: 800 14px/1 -apple-system, system-ui, sans-serif;
+  cursor: pointer;
+}
+#dd-board .dd-x { min-width: 36px; font-size: 18px; }
+
+#dd-board .dd-body {
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 0;
+}
+
+#dd-board .dd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 8px;
+  flex: 0 0 auto;
+}
+
+#dd-board .dd-btn {
+  appearance: none;
+  border-radius: 14px;
+  border: 2px solid rgba(190, 160, 255, 0.95);
+  background: rgba(80, 40, 190, 0.7);
+  color: #fff;
+  font: 800 14px/1 -apple-system, system-ui, sans-serif;
+  min-height: 42px;
+  padding: 0 16px;
+  cursor: pointer;
+  letter-spacing: 0.2px;
+}
+#dd-board .dd-btn.gold {
+  background: rgba(120, 90, 10, 0.85);
+  border-color: #ffe45c;
+  color: #ffe45c;
+}
+#dd-board .dd-btn.quiet {
+  background: rgba(20, 14, 40, 0.55);
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #e6f4ff;
+}
+#dd-board .dd-btn:disabled { opacity: 0.5; cursor: default; }
+#dd-board .dd-btn:focus-visible,
+#dd-board .dd-x:focus-visible,
+#dd-board .dd-back:focus-visible {
+  outline: 3px solid #7ff6ff;
+  outline-offset: 2px;
+}
+
+#dd-board .dd-score {
+  text-align: center;
+  margin: 8px 0 4px;
+  font-size: 28px;
+  font-weight: 800;
+}
+#dd-board .dd-best {
+  text-align: center;
+  color: #ffe45c;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+#dd-board .dd-note {
+  text-align: center;
+  color: #cfe9ff;
+  font-size: 12px;
+  font-weight: 600;
+  margin: 0 8px 6px;
+}
+
+#dd-board .dd-preview {
+  text-align: center;
+  font-size: 18px;
+  font-weight: 800;
+  color: #7ff6ff;
+  margin: 2px 0 8px;
+  min-height: 24px;
+}
+
+#dd-board .dd-row {
+  margin-bottom: 6px;
+}
+#dd-board .dd-row-label {
+  font-size: 11px;
+  color: #ffe45c;
+  letter-spacing: 0.4px;
+  margin: 0 2px 4px;
+  font-weight: 800;
+}
+#dd-board .dd-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 2px 8px;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+#dd-board .dd-chip {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  appearance: none;
+  border-radius: 999px;
+  border: 2px solid rgba(159, 232, 255, 0.5);
+  background: rgba(20, 14, 40, 0.7);
+  color: #fff;
+  font: 700 12px/1 -apple-system, system-ui, sans-serif;
+  padding: 7px 10px;
+  min-height: 36px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#dd-board .dd-chip.on {
+  background: rgba(80, 40, 190, 0.9);
+  border-color: #ffe45c;
+  color: #ffe45c;
+}
+
+#dd-board ol.dd-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+#dd-board ol.dd-list li {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+}
+#dd-board ol.dd-list li.me {
+  background: rgba(255, 228, 92, 0.14);
+  border-radius: 8px;
+  border-bottom-color: transparent;
+}
+#dd-board .dd-rank { color: #ffe45c; font-weight: 800; text-align: right; }
+#dd-board .dd-name { color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dd-board .dd-pts { color: #7ff6ff; font-weight: 800; }
+
+#dd-board .dd-empty,
+#dd-board .dd-offline {
+  text-align: center;
+  color: #cfe9ff;
+  padding: 28px 16px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+#dd-board .dd-screen { display: none; height: 100%; flex-direction: column; min-height: 0; }
+#dd-board .dd-screen.show { display: flex; }
+#dd-board [data-slot="list"],
+#dd-board [data-slot="done-list"] {
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 0;
+}
+
+@media (min-width: 820px) {
+  #dd-board .dd-card { height: min(420px, 100%); }
+  #dd-board .dd-title { font-size: 22px; }
+}

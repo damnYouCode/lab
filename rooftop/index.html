@@ -72,10 +72,11 @@
   @keyframes tilt { 0%,30% { transform: rotate(0deg); } 60%,100% { transform: rotate(-90deg); } }
 </style>
 <style>#splash{position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;background:#c98a4a url(splash-bg.jpg) center/cover;transition:opacity .6s}#splash img{width:min(44vmin,320px);height:auto;border-radius:22%;box-shadow:0 10px 40px rgba(0,0,0,.35)}#splash.gone{opacity:0;pointer-events:none}</style>
+<link rel="stylesheet" href="leaderboard.css">
 </head>
 <body>
 <div id="splash"><img src="splash-icon.png" alt="Dart Dodger"></div>
-<script>setTimeout(function(){var s=document.getElementById('splash');s.classList.add('gone');setTimeout(function(){s.remove()},700)},1500)</script>
+<script>(function(){var q=new URLSearchParams(location.search);var s=document.getElementById('splash');if(q.get('nosplash')==='1'||q.get('screen')){if(s)s.remove();return;}setTimeout(function(){s.classList.add('gone');setTimeout(function(){s.remove()},700)},1500);})();</script>
 <div id="stage"><div id="fit"><canvas id="screen" width="640" height="360"></canvas></div></div>
 <div id="ui">
   <div class="btn hide" id="bS"><div>SHIELD</div><span id="bSs">LOCKED</span><div class="key">[S]</div></div>
@@ -86,6 +87,8 @@
   <svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2" fill="none" stroke="#ffd84a" stroke-width="1.6"/><circle cx="12" cy="18.5" r="1" fill="#ffd84a"/></svg>
   <div>Rotate your phone<small>Dart Dodger plays in landscape</small></div>
 </div>
+<script>window.DART_DODGER_SCORES = { mock: false, url: 'https://dartdodger-scores.lsilber.workers.dev' };</script>
 <script src="game.js"></script>
+<script type="module" src="leaderboard.js"></script>
 </body>
 </html>

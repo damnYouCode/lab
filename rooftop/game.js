@@ -311,6 +311,7 @@
     if (G.score > G.hi) { G.hi = G.score; G.newBest = true; }
     saveHi();
     if (won) SFX.win(); else SFX.over();
+    if (window.DartDodgerBoard) window.DartDodgerBoard.onGameEnd(G);
   }
   function addScore(n, x, y, col) {
     G.score = Math.max(0, G.score + n);
@@ -413,9 +414,11 @@
   function togglePause() { if (G.paused) { if (!rotateOn) G.paused = false; } else pauseGame('button'); }
   function confirmAction(lx, ly) {
     // tap / Enter on menus. Returns true if the input was consumed.
+    if (window.DartDodgerBoard && window.DartDodgerBoard.consumeTap()) return true;
     if (rotateOn) return true;
     if (G.paused) { G.paused = false; return true; }
     if (G.state === 'title') { newGame(); return true; }
+    if ((G.state === 'over' || G.state === 'win') && window.DartDodgerBoard) return true;
     if ((G.state === 'over' || G.state === 'win') && G.endT > 0.9) { newGame(); return true; }
     if (G.state === 'over' || G.state === 'win' || G.state === 'dying') return true;
     if (G.state === 'upgrade') {
@@ -464,7 +467,7 @@
   }
   ui.addEventListener('pointerup', e => endPtr(e, false));
   ui.addEventListener('pointercancel', e => endPtr(e, true));
-  ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(t => document.addEventListener(t, e => { if (e.cancelable) e.preventDefault(); }, { passive: false }));
+  ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(t => document.addEventListener(t, e => { if (window.DartDodgerBoard && window.DartDodgerBoard.eventInBoard(e)) return; if (e.cancelable) e.preventDefault(); }, { passive: false }));
   ['gesturestart', 'gesturechange', 'gestureend', 'dblclick', 'contextmenu'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 
   window.addEventListener('keydown', e => {
@@ -1024,7 +1027,7 @@
     txt('SCORE ' + G.score, W / 2, 160, 22, '#ffffff', 'center', null, 800);
     txt((G.newBest ? 'NEW BEST! ' : 'BEST ') + G.hi, W / 2, 188, 15, '#ffe45c', 'center', null, 800);
     txt('Darts dodged ' + G.dodged + '    Super dodged ' + G.superDodged, W / 2, 212, 11, '#cfe9ff', 'center', null, 600);
-    if (G.endT > 0.9 && (G.frame >> 5) % 2 === 0) txt(FINE ? 'PRESS ENTER TO PLAY AGAIN' : 'TAP TO PLAY AGAIN', W / 2, 242, 14, '#ffffff', 'center', null, 800);
+    if (G.endT > 0.9 && (G.frame >> 5) % 2 === 0 && !window.DartDodgerBoard) txt(FINE ? 'PRESS ENTER TO PLAY AGAIN' : 'TAP TO PLAY AGAIN', W / 2, 242, 14, '#ffffff', 'center', null, 800);
   }
   function drawPause() {
     ctx.fillStyle = 'rgba(8,6,20,0.55)'; ctx.fillRect(0, 0, W, H);
@@ -1048,6 +1051,7 @@
     drawShield();
     drawBullets();
     drawFx();
+    if (window.DartDodgerBoard && window.DartDodgerBoard.onState) window.DartDodgerBoard.onState(G);
     if (G.state === 'title') drawTitle();
     else {
       drawHUD();
@@ -1098,7 +1102,7 @@
 
   // small hook for automated testing / debugging
   window.Rooftop = {
-    G, P, E, B, ptrs, keys, newGame, useTeleport, useShield, safestX, clockStr, moveDir,
+    G, P, E, B, ptrs, keys, newGame, endGame, useTeleport, useShield, safestX, clockStr, moveDir,
     forceSuper(i) { const e = E.filter(x => x.active && x.inT >= 1)[i || 0]; if (e) { e.warn = 1.0; SFX.warn(); } return !!e; }
   };
 })();

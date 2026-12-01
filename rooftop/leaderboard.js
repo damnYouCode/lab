@@ -200,6 +200,9 @@ function paint() {
     UI.root.querySelector('[data-slot="end-best"]').textContent = newBest ? `New best! ${hi}` : `Your best on this device: ${hi}`;
     const saved = UI.root.querySelector('[data-act="save"]');
     saved.textContent = mine ? `Save as ${mine}` : 'Save my score';
+    const change = UI.root.querySelector('[data-act="change"]');
+    change.hidden = !mine;
+    change.textContent = 'Pick a different name';
   }
   if (UI.screen === 'pick') {
     title.textContent = 'Make a silly name';

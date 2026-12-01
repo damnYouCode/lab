@@ -933,18 +933,18 @@
     else { ctx.fillStyle = '#e8e8d8'; ctx.beginPath(); ctx.arc(x, y, 7, 0, 6.283); ctx.fill(); ctx.fillStyle = '#2a2850'; ctx.beginPath(); ctx.arc(x + 4, y - 2, 6, 0, 6.283); ctx.fill(); }
   }
   function drawHUD() {
-    ctx.fillStyle = 'rgba(14,10,30,0.55)'; rrect(8, 8, 128, 44, 8); ctx.fill();
-    txt('SCORE', 16, 18, 9, '#9fe8ff', 'left', null, 700);
-    txt(String(G.score), 16, 36, 20, '#ffffff', 'left', null, 800);
-    txt('BEST ' + G.hi, 128, 18, 9, '#ffe45c', 'right', null, 700);
+    ctx.fillStyle = 'rgba(14,10,30,0.55)'; rrect(8, 8, 128, 36, 10); ctx.fill();
+    txt('SCORE', 16, 17, 9, '#9fe8ff', 'left', null, 700);
+    txt('BEST ' + G.hi, 128, 17, 9, '#ffe45c', 'right', null, 700);
+    txt(String(G.score), 16, 32, 16, '#ffffff', 'left', null, 800);
     const chips = [];
     if (G.up.dj) chips.push('2x JUMP');
     if (G.up.speed) chips.push('SPEED+' + G.up.speed);
     if (G.up.shield) chips.push('SHIELD');
     if (G.up.tp) chips.push('TELEPORT');
     let ux = 8; font(9, 800);
-    for (const c of chips) { const w = ctx.measureText(c).width + 10; ctx.fillStyle = 'rgba(80,40,190,0.7)'; rrect(ux, 56, w, 14, 7); ctx.fill(); txt(c, ux + 5, 63.5, 9, '#ffffff', 'left', null, 800); ux += w + 4; }
-    if (available().length) txt('NEXT UPGRADE ' + G.nextUp, 10, chips.length ? 80 : 63, 9, 'rgba(255,255,255,0.85)', 'left', '#1b1626', 700);
+    for (const c of chips) { const w = ctx.measureText(c).width + 10; ctx.fillStyle = 'rgba(80,40,190,0.7)'; rrect(ux, 48, w, 14, 7); ctx.fill(); txt(c, ux + 5, 55.5, 9, '#ffffff', 'left', null, 800); ux += w + 4; }
+    if (available().length) txt('NEXT UPGRADE ' + G.nextUp, 10, chips.length ? 72 : 55, 8, 'rgba(255,255,255,0.85)', 'left', '#1b1626', 700);
     const cx = W / 2;
     ctx.fillStyle = 'rgba(14,10,30,0.55)'; rrect(cx - 82, 8, 164, 36, 10); ctx.fill();
     phaseIcon(G.phase, cx - 64, 21);

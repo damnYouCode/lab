@@ -232,8 +232,8 @@ function positionNameTag() {
   const pf = playfieldMap();
   if (!pf) return;
 
-  // Mirror the canvas score box: rrect(8, 8, 128, 44, 8), fill rgba(14,10,30,0.55).
-  const BOX = { x: 8, y: 8, w: 128, h: 44, r: 8, pad: 8, labelY: 18, valueY: 36, labelSize: 9, valueSize: 20 };
+  // Mirror the canvas score box: rrect(8, 8, 128, 36, 10), fill rgba(14,10,30,0.55).
+  const BOX = { x: 8, y: 8, w: 128, h: 36, r: 10, pad: 8, labelY: 17, valueY: 32, labelSize: 9, valueSize: 16 };
   const fieldLeft = pf.x(0);
   const fieldRight = pf.x(pf.W);
   const scoreLeft = pf.x(BOX.x);

@@ -418,7 +418,7 @@
     if (rotateOn) return true;
     if (G.paused) { G.paused = false; return true; }
     if (G.state === 'title') { newGame(); return true; }
-    if ((G.state === 'over' || G.state === 'win') && window.DartDodgerBoard) return true;
+    if ((G.state === 'over' || G.state === 'win') && window.DartDodgerBoard && window.DartDodgerBoard.isOpen()) return true;
     if ((G.state === 'over' || G.state === 'win') && G.endT > 0.9) { newGame(); return true; }
     if (G.state === 'over' || G.state === 'win' || G.state === 'dying') return true;
     if (G.state === 'upgrade') {

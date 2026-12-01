@@ -199,7 +199,7 @@ function playfieldMap() {
   if (!cvs) return null;
   const rect = cvs.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return null;
-  let W = 640, H = 360, OX = 0, OY = 0;
+  let W = 640, H = 360, OX = 0, OY = 0, pad = 8;
   try {
     if (window.Rooftop && typeof window.Rooftop.layout === 'function') {
       const L = window.Rooftop.layout();
@@ -208,6 +208,7 @@ function playfieldMap() {
         H = L.H || H;
         OX = L.OX || 0;
         OY = L.OY || 0;
+        if (L.hudPad != null) pad = L.hudPad;
       }
     }
   } catch (e) { /* ignore */ }
@@ -215,6 +216,7 @@ function playfieldMap() {
   return {
     W: W,
     H: H,
+    pad: pad,
     rect: rect,
     x: function (lx) { return rect.left + (lx + OX) / worldW * rect.width; },
     y: function (ly) { return rect.top + (ly + OY) / worldH * rect.height; }
@@ -232,8 +234,9 @@ function positionNameTag() {
   const pf = playfieldMap();
   if (!pf) return;
 
-  // Mirror the canvas score box: rrect(8, 8, 128, 36, 10), fill rgba(14,10,30,0.55).
-  const BOX = { x: 8, y: 8, w: 128, h: 36, r: 10, pad: 8, labelY: 17, valueY: 32, labelSize: 9, valueSize: 16 };
+  // Mirror the canvas score box: rrect(HUD_PAD, 8, 128, 36, 10), fill rgba(14,10,30,0.55).
+  const pad = (pf.pad != null) ? pf.pad : 8;
+  const BOX = { x: pad, y: 8, w: 128, h: 36, r: 10, pad: 8, labelY: 17, valueY: 32, labelSize: 9, valueSize: 16 };
   const fieldLeft = pf.x(0);
   const fieldRight = pf.x(pf.W);
   const scoreLeft = pf.x(BOX.x);

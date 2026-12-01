@@ -4,9 +4,13 @@
   'use strict';
 
   // ---------- tuning (defaults) ----------
-  const W = 640, H = 360;                 // logical playfield (16:9), scaled to fit the safe area
+  const BASE_W = 640, H = 360;             // logical height stays 360; W grows on wide screens (up to 21:9)
+  const MIN_ASPECT = 16 / 9, MAX_ASPECT = 21 / 9;
+  let W = BASE_W;
+  let HUD_PAD = 8;
   const RUN = 270;                        // seconds from 06:00 sunrise to midnight (4.5 min)
-  const ROOF_Y = 290, ROOF_L = 150, ROOF_R = 490;
+  const ROOF_Y = 290;
+  let ROOF_L = 150, ROOF_R = 490;
   const GRAV = 1500, JUMP_V = 540, DJUMP_V = 470;   // jump apex ~97px (2.7x player height), air time ~0.72s
   const BASE_SPEED = 175, SPEED_STEP = 0.2, SPEED_MAX = 2;
   const DASH_V = 560, DASH_T = 0.14, DASH_CD = 0.35; // flick dash-step ~78px
@@ -59,6 +63,11 @@
     const A = LOOKS[a], B = LOOKS[b];
     for (const k in A) L[k] = Array.isArray(A[k]) ? mixc(A[k], B[k], t) : lerp(A[k], B[k], t);
     L.moonA = clamp((p - 0.62) / 0.15, 0, 1);
+    // LOOKS sunX is authored for 640-wide; slide mid / right suns when the world is wider
+    if (W !== 640 && L.sunX != null) {
+      if (L.sunX > 500) L.sunX += (W - 640);
+      else if (L.sunX > 200) L.sunX += (W - 640) / 2;
+    }
     SH.clear();
   }
   function sh(h) { // a base colour, shaded by the current ambient light
@@ -114,7 +123,8 @@
   // ---------- skyline (seeded, generated once) ----------
   function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   const SKY = { far: [], mid: [], winFar: [], winMid: [], stars: [], clouds: [] };
-  (function genSkyline() {
+  function genSkyline() {
+    SKY.far.length = 0; SKY.mid.length = 0; SKY.winFar.length = 0; SKY.winMid.length = 0; SKY.stars.length = 0; SKY.clouds.length = 0;
     const r = mulberry32(90210);
     const make = (list, wins, topMin, topMax, wMin, wMax, ww, wh, gx, gy) => {
       let x = -8;
@@ -132,7 +142,8 @@
     make(SKY.mid, SKY.winMid, 170, 255, 30, 62, 3, 4, 8, 9);
     for (let i = 0; i < 90; i++) SKY.stars.push({ x: r() * W, y: r() * 200, s: r() < 0.15 ? 2 : 1, tw: 1 + r() * 3, ph: r() * 6 });
     for (let i = 0; i < 5; i++) SKY.clouds.push({ x: r() * W, y: 30 + r() * 110, w: 50 + r() * 70, v: 3 + r() * 6 });
-  })();
+  }
+  genSkyline();
   // near buildings: the player's roof plus neighbours at different heights
   const NEAR = [
     { x: 0, w: 82, top: 120, col: '#5b4a6e', trim: '#7d6a92' },      // left tall
@@ -153,19 +164,117 @@
   })();
   const WINCOL = ['#ffd77a', '#fff1b8', '#9fe8ff'];
 
+  function rebuildNearWindows() {
+    NEAR_WIN.length = 0;
+    const r = mulberry32(4242);
+    for (const b of NEAR) {
+      const gx = b.player ? 22 : 14, gy = b.player ? 20 : 18;
+      for (let wy = b.top + 14; wy < H; wy += gy)
+        for (let wx = b.x + 7; wx + 8 < b.x + b.w - 4; wx += gx)
+          NEAR_WIN.push({ x: wx, y: wy, w: b.player ? 12 : 7, h: b.player ? 10 : 9, r: r(), c: r() < 0.7 ? 0 : r() < 0.6 ? 1 : 2 });
+    }
+  }
+  function layoutWorld(prevW) {
+    ROOF_L = 150;
+    ROOF_R = W - 150;
+    const extra = W - BASE_W;
+    NEAR[0].x = 0; NEAR[0].w = 82;
+    NEAR[1].x = 86; NEAR[1].w = 52;
+    NEAR[2].x = ROOF_L - 8; NEAR[2].w = ROOF_R - ROOF_L + 16;
+    NEAR[3].x = 502 + extra; NEAR[3].w = 52;
+    NEAR[4].x = 558 + extra; NEAR[4].w = 82;
+    rebuildNearWindows();
+    if (typeof genSkyline === 'function') genSkyline();
+    const places = [
+      { x: 40, y: 120 },
+      { x: W - 112, y: 226 },
+      { x: W - 100, y: 74 },
+      { x: 112, y: 236 },
+      { x: 205 + extra / 2, y: 84 }
+    ];
+    if (typeof E !== 'undefined') {
+      for (const e of E) {
+        const p = places[e.i];
+        if (!p) continue;
+        const dx = p.x - e.bx, dy = p.y - e.by;
+        e.bx = p.x; e.by = p.y; e.x += dx; e.y += dy;
+      }
+    }
+    if (typeof P !== 'undefined') {
+      if (typeof prevW === 'number' && prevW > 0 && prevW !== W) P.x += (W - prevW) / 2;
+      P.x = clamp(P.x, ROOF_L + 10, ROOF_R - 10);
+    }
+  }
+
   // ---------- canvas / scaling ----------
   const cvs = document.getElementById('screen');
   const ctx = cvs.getContext('2d');
   const fitEl = document.getElementById('fit');
-  let KX = 1, KY = 1;
+  let KX = 1, KY = 1, OX = 0, OY = 0;
+  function fillView() { ctx.fillRect(-OX, -OY, W + OX * 2, H + OY * 2); }
+  function groundY() { return H + OY; }
+
+  function readSafeCss() {
+    if (!readSafeCss.el) {
+      const d = document.createElement('div');
+      d.setAttribute('aria-hidden', 'true');
+      d.style.cssText = 'position:fixed;inset:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);pointer-events:none;visibility:hidden;';
+      document.body.appendChild(d);
+      readSafeCss.el = d;
+    }
+    const s = getComputedStyle(readSafeCss.el);
+    return {
+      top: parseFloat(s.paddingTop) || 0,
+      right: parseFloat(s.paddingRight) || 0,
+      bottom: parseFloat(s.paddingBottom) || 0,
+      left: parseFloat(s.paddingLeft) || 0
+    };
+  }
+  function viewSize() {
+    const vv = window.visualViewport;
+    if (vv && vv.width > 1 && vv.height > 1) {
+      return { aw: vv.width, ah: vv.height, x: vv.offsetLeft || 0, y: vv.offsetTop || 0 };
+    }
+    return { aw: window.innerWidth, ah: window.innerHeight, x: 0, y: 0 };
+  }
+  function syncChrome(vx, vy, aw, ah) {
+    for (const id of ['stage', 'ui', 'rotate']) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.style.top = vy + 'px';
+      el.style.left = vx + 'px';
+      el.style.right = 'auto';
+      el.style.bottom = 'auto';
+      el.style.width = aw + 'px';
+      el.style.height = ah + 'px';
+    }
+  }
   function resize() {
+    const view = viewSize();
+    const aw = Math.max(1, view.aw), ah = Math.max(1, view.ah);
+    syncChrome(view.x, view.y, aw, ah);
+    const prevW = W;
+    const aspect = aw / ah;
+    if (aspect > MIN_ASPECT) W = Math.round(H * Math.min(aspect, MAX_ASPECT));
+    else W = BASE_W;
+    W = Math.max(BASE_W, W);
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    const aw = fitEl.clientWidth || window.innerWidth, ah = fitEl.clientHeight || window.innerHeight;
     const s = Math.max(0.05, Math.min(aw / W, ah / H));
-    const cw = Math.floor(W * s), ch = Math.floor(H * s);
-    cvs.style.width = cw + 'px'; cvs.style.height = ch + 'px';
-    cvs.width = Math.max(1, Math.round(cw * dpr)); cvs.height = Math.max(1, Math.round(ch * dpr));
-    KX = cvs.width / W; KY = cvs.height / H;
+    cvs.style.width = aw + 'px'; cvs.style.height = ah + 'px';
+    cvs.width = Math.max(1, Math.round(aw * dpr)); cvs.height = Math.max(1, Math.round(ah * dpr));
+    KX = s * dpr; KY = s * dpr;
+    OX = (aw / s - W) / 2; OY = (ah / s - H) / 2;
+    const safe = readSafeCss();
+    HUD_PAD = Math.max(8, Math.ceil(Math.max(safe.left, safe.right) / s));
+    // When the pause button sits on the HUD row (wide phones, little/no top letterbox),
+    // inset both side panels equally so the name box clears pause and the row stays symmetric.
+    const pauseReserve = Math.max(safe.left, safe.right) + 10 + 46 + 8;
+    const hudTopCss = OY * s + 8 * s;
+    const pauseBottomCss = safe.top + 10 + 46;
+    if (pauseBottomCss > hudTopCss - 4) {
+      HUD_PAD = Math.max(HUD_PAD, Math.ceil(pauseReserve / s - OX));
+    }
+    layoutWorld(prevW);
     checkOrient();
   }
   const FINE = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
@@ -295,7 +404,7 @@
     if (DBG.phase >= 0) G.t = clamp(DBG.phase, 0, 3) * RUN / 4 + 3;
     if (DBG.t >= 0) G.t = DBG.t;
     G.phase = phaseOf(G.t); G.banner = PHASE_NAMES[G.phase];
-    Object.assign(P, { x: 320, y: ROOF_Y, vx: 0, vy: 0, ground: true, air: 0, face: 1, anim: 0, dashT: 0, dashCd: 0, inv: 0, tpFx: 0 });
+    Object.assign(P, { x: W / 2, y: ROOF_Y, vx: 0, vy: 0, ground: true, air: 0, face: 1, anim: 0, dashT: 0, dashCd: 0, inv: 0, tpFx: 0 });
     B.length = 0; FX.length = 0; FL.length = 0;
     for (const e of E) { e.active = false; e.inT = 0; e.warn = 0; e.cd = 0; e.recoil = 0; }
     activateEnemies(true);
@@ -406,7 +515,7 @@
   }
   function toLogical(cx, cy) {
     const r = cvs.getBoundingClientRect();
-    return [(cx - r.left) / r.width * W, (cy - r.top) / r.height * H];
+    return [(cx - r.left) / r.width * (W + OX * 2) - OX, (cy - r.top) / r.height * (H + OY * 2) - OY];
   }
   function pauseGame(why) {
     if ((G.state === 'play' || G.state === 'dying' || G.state === 'upgrade') && !G.paused) { G.paused = true; G.pauseWhy = why || ''; clearMove(); saveHi(); }
@@ -508,7 +617,8 @@
   const rotEl = document.getElementById('rotate');
   let rotateOn = false;
   function checkOrient() {
-    const portrait = window.innerHeight > window.innerWidth;
+    const view = viewSize();
+    const portrait = view.ah > view.aw;
     if (portrait !== rotateOn) {
       rotateOn = portrait;
       rotEl.style.display = portrait ? 'flex' : 'none';
@@ -517,6 +627,10 @@
   }
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', resize);
+    window.visualViewport.addEventListener('scroll', resize);
+  }
 
   // ---------- simulation ----------
   const DT = 1 / 60;
@@ -664,7 +778,7 @@
   }
   function update(dt) {
     G.frame++;
-    for (const c of SKY.clouds) { c.x += c.v * dt; if (c.x > W + 80) c.x = -c.w - 40; }
+    for (const c of SKY.clouds) { c.x += c.v * dt; if (c.x > W + OX + 80) c.x = -OX - c.w - 40; }
     if (G.paused) return;
     if (G.state === 'title') {
       computeLook(0.08);
@@ -743,7 +857,7 @@
   function drawSky() {
     const gr = ctx.createLinearGradient(0, 0, 0, 300);
     gr.addColorStop(0, rgb(L.top)); gr.addColorStop(1, rgb(L.bot));
-    ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = gr; fillView();
     if (L.stars > 0.01) {
       const tt = G.frame / 60;
       for (const s of SKY.stars) { ctx.fillStyle = `rgba(255,255,240,${(L.stars * (0.55 + 0.45 * Math.sin(tt * s.tw + s.ph))).toFixed(3)})`; ctx.fillRect(s.x, s.y, s.s, s.s); }
@@ -753,7 +867,7 @@
       ctx.fillStyle = rgb(L.sun, L.sunA); ctx.beginPath(); ctx.arc(L.sunX, L.sunY, 22, 0, 6.283); ctx.fill();
     }
     if (L.moonA > 0.01) {
-      const mx = 470, my = 58;
+      const mx = 470 + (W - 640) / 2, my = 58;
       glow(mx, my, 60, [200, 210, 255], 0.25 * L.moonA);
       ctx.fillStyle = `rgba(236,236,220,${L.moonA})`; ctx.beginPath(); ctx.arc(mx, my, 15, 0, 6.283); ctx.fill();
       ctx.fillStyle = rgb(L.top, L.moonA); ctx.beginPath(); ctx.arc(mx + 7, my - 4, 13, 0, 6.283); ctx.fill();
@@ -768,7 +882,7 @@
   function drawLayer(list, wins, col, litScale) {
     ctx.fillStyle = rgb(col);
     for (const b of list) {
-      ctx.fillRect(b.x, b.top, b.w, H - b.top);
+      ctx.fillRect(b.x, b.top, b.w, groundY() - b.top);
       if (b.step) ctx.fillRect(b.x + b.step, b.top - 8, b.w - b.step * 2, 8);
       if (b.ant) ctx.fillRect(b.x + b.w / 2, b.top - 18, 1.5, 18);
     }
@@ -779,9 +893,9 @@
   }
   function drawNear() {
     for (const b of NEAR) {
-      ctx.fillStyle = sh(b.col); ctx.fillRect(b.x, b.top, b.w, H - b.top);
+      ctx.fillStyle = sh(b.col); ctx.fillRect(b.x, b.top, b.w, groundY() - b.top);
       ctx.fillStyle = sh(b.trim); ctx.fillRect(b.x - 2, b.top - 4, b.w + 4, 6);
-      ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(b.x + b.w - 6, b.top + 2, 6, H - b.top);
+      ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(b.x + b.w - 6, b.top + 2, 6, groundY() - b.top);
     }
     for (const w of NEAR_WIN) {     // lit windows glow at twilight / night
       if (w.r < L.lit) { ctx.fillStyle = WINCOL[w.c]; ctx.fillRect(w.x, w.y, w.w, w.h); }
@@ -791,15 +905,16 @@
     ctx.fillStyle = sh('#3a3a46'); ctx.fillRect(at.x + 60, at.top - 44, 3, 40); ctx.fillRect(at.x + 54, at.top - 8, 15, 4);
     if ((G.frame >> 5) % 2 === 0) glow(at.x + 61.5, at.top - 46, 8, [255, 60, 60], 0.9);
     // the player's roof props (background only): stair shed, vent, water tank, lamps
-    ctx.fillStyle = sh('#5d6782'); ctx.fillRect(196, ROOF_Y - 34, 46, 34);
-    ctx.fillStyle = sh('#3b4258'); ctx.fillRect(206, ROOF_Y - 26, 16, 26);
-    ctx.fillStyle = sh('#79849f'); ctx.fillRect(193, ROOF_Y - 38, 52, 5);
-    ctx.fillStyle = sh('#8c96ac'); ctx.fillRect(300, ROOF_Y - 14, 30, 14);
-    ctx.fillStyle = sh('#6c768c'); for (let i = 0; i < 4; i++) ctx.fillRect(303 + i * 7, ROOF_Y - 11, 4, 8);
-    ctx.fillStyle = sh('#6b4a34'); ctx.fillRect(404, ROOF_Y - 26, 4, 26); ctx.fillRect(436, ROOF_Y - 26, 4, 26);
-    ctx.fillStyle = sh('#8a6044'); ctx.fillRect(398, ROOF_Y - 62, 48, 38);
-    ctx.fillStyle = sh('#6b4a34'); for (let i = 0; i < 3; i++) ctx.fillRect(398, ROOF_Y - 56 + i * 12, 48, 2);
-    ctx.fillStyle = sh('#5a3c2a'); ctx.beginPath(); ctx.moveTo(394, ROOF_Y - 62); ctx.lineTo(422, ROOF_Y - 78); ctx.lineTo(450, ROOF_Y - 62); ctx.fill();
+    const mid = (W - 640) / 2;
+    ctx.fillStyle = sh('#5d6782'); ctx.fillRect(196 + mid, ROOF_Y - 34, 46, 34);
+    ctx.fillStyle = sh('#3b4258'); ctx.fillRect(206 + mid, ROOF_Y - 26, 16, 26);
+    ctx.fillStyle = sh('#79849f'); ctx.fillRect(193 + mid, ROOF_Y - 38, 52, 5);
+    ctx.fillStyle = sh('#8c96ac'); ctx.fillRect(300 + mid, ROOF_Y - 14, 30, 14);
+    ctx.fillStyle = sh('#6c768c'); for (let i = 0; i < 4; i++) ctx.fillRect(303 + mid + i * 7, ROOF_Y - 11, 4, 8);
+    ctx.fillStyle = sh('#6b4a34'); ctx.fillRect(404 + mid, ROOF_Y - 26, 4, 26); ctx.fillRect(436 + mid, ROOF_Y - 26, 4, 26);
+    ctx.fillStyle = sh('#8a6044'); ctx.fillRect(398 + mid, ROOF_Y - 62, 48, 38);
+    ctx.fillStyle = sh('#6b4a34'); for (let i = 0; i < 3; i++) ctx.fillRect(398 + mid, ROOF_Y - 56 + i * 12, 48, 2);
+    ctx.fillStyle = sh('#5a3c2a'); ctx.beginPath(); ctx.moveTo(394 + mid, ROOF_Y - 62); ctx.lineTo(422 + mid, ROOF_Y - 78); ctx.lineTo(450 + mid, ROOF_Y - 62); ctx.fill();
     for (const lx of [ROOF_L + 4, ROOF_R - 4]) { ctx.fillStyle = sh('#2c2c36'); ctx.fillRect(lx - 1, ROOF_Y - 40, 3, 40); ctx.fillRect(lx - 5, ROOF_Y - 42, 11, 4); }
     ctx.fillStyle = sh('#9aa0b4'); ctx.fillRect(ROOF_L - 10, ROOF_Y, ROOF_R - ROOF_L + 20, 6);
     ctx.fillStyle = sh('#6c7288'); ctx.fillRect(ROOF_L - 10, ROOF_Y + 6, ROOF_R - ROOF_L + 20, 3);
@@ -933,18 +1048,18 @@
     else { ctx.fillStyle = '#e8e8d8'; ctx.beginPath(); ctx.arc(x, y, 7, 0, 6.283); ctx.fill(); ctx.fillStyle = '#2a2850'; ctx.beginPath(); ctx.arc(x + 4, y - 2, 6, 0, 6.283); ctx.fill(); }
   }
   function drawHUD() {
-    ctx.fillStyle = 'rgba(14,10,30,0.55)'; rrect(8, 8, 128, 36, 10); ctx.fill();
-    txt('SCORE', 16, 17, 9, '#9fe8ff', 'left', null, 700);
-    txt('BEST ' + G.hi, 128, 17, 9, '#ffe45c', 'right', null, 700);
-    txt(String(G.score), 16, 32, 16, '#ffffff', 'left', null, 800);
+    ctx.fillStyle = 'rgba(14,10,30,0.55)'; rrect(HUD_PAD, 8, 128, 36, 10); ctx.fill();
+    txt('SCORE', HUD_PAD + 8, 17, 9, '#9fe8ff', 'left', null, 700);
+    txt('BEST ' + G.hi, HUD_PAD + 128, 17, 9, '#ffe45c', 'right', null, 700);
+    txt(String(G.score), HUD_PAD + 8, 32, 16, '#ffffff', 'left', null, 800);
     const chips = [];
     if (G.up.dj) chips.push('2x JUMP');
     if (G.up.speed) chips.push('SPEED+' + G.up.speed);
     if (G.up.shield) chips.push('SHIELD');
     if (G.up.tp) chips.push('TELEPORT');
-    let ux = 8; font(9, 800);
+    let ux = HUD_PAD; font(9, 800);
     for (const c of chips) { const w = ctx.measureText(c).width + 10; ctx.fillStyle = 'rgba(80,40,190,0.7)'; rrect(ux, 48, w, 14, 7); ctx.fill(); txt(c, ux + 5, 55.5, 9, '#ffffff', 'left', null, 800); ux += w + 4; }
-    if (available().length) txt('NEXT UPGRADE ' + G.nextUp, 10, chips.length ? 72 : 55, 8, 'rgba(255,255,255,0.85)', 'left', '#1b1626', 700);
+    if (available().length) txt('NEXT UPGRADE ' + G.nextUp, HUD_PAD + 2, chips.length ? 72 : 55, 8, 'rgba(255,255,255,0.85)', 'left', '#1b1626', 700);
     const cx = W / 2;
     ctx.fillStyle = 'rgba(14,10,30,0.55)'; rrect(cx - 82, 8, 164, 36, 10); ctx.fill();
     phaseIcon(G.phase, cx - 64, 21);
@@ -988,7 +1103,7 @@
     ctx.restore();
   }
   function drawUpgrade() {
-    ctx.fillStyle = 'rgba(8,6,20,0.6)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(8,6,20,0.6)'; fillView();
     txt('UPGRADE!', W / 2, 62, 30, '#ffe45c', 'center', '#1b1626');
     txt(FINE ? 'Pick one: click it, or press 1 / 2 / 3' : 'Tap a card to pick one', W / 2, 88, 12, '#ffffff', 'center', '#1b1626', 700);
     cardRects().forEach((r, i) => {
@@ -1004,7 +1119,7 @@
     });
   }
   function drawTitle() {
-    ctx.fillStyle = 'rgba(8,6,20,0.35)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(8,6,20,0.35)'; fillView();
     ctx.save(); ctx.translate(W / 2, 72); ctx.rotate(-0.035);
     txt('DART', 0, -14, 40, '#ffe45c', 'center', '#2a1650');
     txt('DODGER', 0, 26, 36, '#7ff6ff', 'center', '#2a1650');
@@ -1020,7 +1135,7 @@
   }
   function drawEnd() {
     const won = G.state === 'win';
-    ctx.fillStyle = won ? 'rgba(8,6,20,0.3)' : 'rgba(40,0,10,0.4)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = won ? 'rgba(8,6,20,0.3)' : 'rgba(40,0,10,0.4)'; fillView();
     panel(W / 2 - 165, 70, 330, 196);
     txt(won ? 'YOU MADE IT!' : 'SPLAT! TAGGED OUT!', W / 2, 100, 26, won ? '#ffe45c' : '#ff6b8a', 'center', '#1b1626');
     txt(won ? 'You made it to midnight! Super dodging!' : 'Nice try! Tagged at ' + clockStr(G.t) + ' (' + PHASE_NAMES[G.phase].toLowerCase() + ')', W / 2, 130, 12, '#ffffff', 'center', null, 700);
@@ -1030,7 +1145,7 @@
     if (G.endT > 0.9 && (G.frame >> 5) % 2 === 0 && !window.DartDodgerBoard) txt(FINE ? 'PRESS ENTER TO PLAY AGAIN' : 'TAP TO PLAY AGAIN', W / 2, 242, 14, '#ffffff', 'center', null, 800);
   }
   function drawPause() {
-    ctx.fillStyle = 'rgba(8,6,20,0.55)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(8,6,20,0.55)'; fillView();
     panel(W / 2 - 140, 110, 280, 110);
     txt('PAUSED', W / 2, 140, 28, '#ffe45c', 'center', '#1b1626');
     txt(rotateOn ? 'Rotate to landscape to continue' : (FINE ? 'Press P, Esc or Enter to resume' : 'Tap to resume'), W / 2, 174, 12, '#ffffff', 'center', null, 700);
@@ -1038,7 +1153,7 @@
   }
 
   function render() {
-    ctx.setTransform(KX, 0, 0, KY, 0, 0);
+    ctx.setTransform(KX, 0, 0, KY, OX * KX, OY * KY);
     ctx.imageSmoothingEnabled = false;
     drawSky();
     drawLayer(SKY.far, SKY.winFar, L.far, 0.8);
@@ -1103,6 +1218,7 @@
   // small hook for automated testing / debugging
   window.Rooftop = {
     G, P, E, B, ptrs, keys, newGame, endGame, useTeleport, useShield, safestX, clockStr, moveDir,
+    layout() { return { W, H, OX, OY, KX, KY, hudPad: HUD_PAD, cw: cvs.width, ch: cvs.height, sw: cvs.clientWidth, sh: cvs.clientHeight }; },
     forceSuper(i) { const e = E.filter(x => x.active && x.inT >= 1)[i || 0]; if (e) { e.warn = 1.0; SFX.warn(); } return !!e; }
   };
 })();

@@ -8,6 +8,7 @@ import {
   OFFLINE_MESSAGE,
   baseNameFromWords,
   canonicalizeWords,
+  formatNameTag,
   parseAssignedName,
   randomWords
 } from './names.js';
@@ -62,6 +63,7 @@ function saveName(name, words) {
     localStorage.setItem(NAME_KEY, name);
     if (words) localStorage.setItem(WORDS_KEY, JSON.stringify(words));
   } catch (e) { /* ignore */ }
+  refreshNameTag();
 }
 function loadWords() {
   const fromStore = loadJson(WORDS_KEY, null);
@@ -121,6 +123,7 @@ function chipRow(label, list, key) {
 const UI = {
   root: null,
   btn: null,
+  tag: null,
   cfg: null,
   mockDb: null,
   pendingScore: null,
@@ -136,6 +139,189 @@ function isOpen() { return !!(UI.root && UI.root.classList.contains('open')); }
 
 function showBtn(show) {
   if (UI.btn) UI.btn.classList.toggle('hide', !show);
+}
+
+function refreshNameTag() {
+  if (!UI.tag) return;
+  const name = loadName();
+  const show = !!name && !isOpen();
+  UI.tag.classList.toggle('hide', !show);
+  if (show) {
+    const formatted = formatNameTag(name);
+    let label = UI.tag.querySelector('.dd-nametag-label');
+    let value = UI.tag.querySelector('.dd-nametag-name');
+    if (!label || !value) {
+      UI.tag.innerHTML = '<div class="dd-nametag-label">PLAYER</div><div class="dd-nametag-name"></div>';
+      label = UI.tag.querySelector('.dd-nametag-label');
+      value = UI.tag.querySelector('.dd-nametag-name');
+    }
+    if (value.textContent !== formatted) {
+      value.textContent = formatted;
+      UI.tagKey = '';
+    }
+    UI.tag.setAttribute('aria-label', 'Player ' + name);
+  } else {
+    UI.tag.removeAttribute('aria-label');
+  }
+  UI.tag.setAttribute('aria-hidden', show ? 'false' : 'true');
+  positionNameTag();
+}
+
+function readSafeInsets() {
+  if (!UI.safeProbe) {
+    const d = document.createElement('div');
+    d.setAttribute('aria-hidden', 'true');
+    d.style.cssText = 'position:fixed;inset:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);pointer-events:none;visibility:hidden;';
+    document.body.appendChild(d);
+    UI.safeProbe = d;
+  }
+  const s = getComputedStyle(UI.safeProbe);
+  return {
+    top: parseFloat(s.paddingTop) || 0,
+    right: parseFloat(s.paddingRight) || 0,
+    bottom: parseFloat(s.paddingBottom) || 0,
+    left: parseFloat(s.paddingLeft) || 0
+  };
+}
+
+function visiblePauseRect() {
+  const btn = document.getElementById('bP');
+  if (!btn || btn.classList.contains('hide')) return null;
+  const style = window.getComputedStyle(btn);
+  if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return null;
+  const r = btn.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2) return null;
+  return r;
+}
+
+function playfieldMap() {
+  const cvs = document.getElementById('screen');
+  if (!cvs) return null;
+  const rect = cvs.getBoundingClientRect();
+  if (rect.width < 2 || rect.height < 2) return null;
+  let W = 640, H = 360, OX = 0, OY = 0;
+  try {
+    if (window.Rooftop && typeof window.Rooftop.layout === 'function') {
+      const L = window.Rooftop.layout();
+      if (L) {
+        W = L.W || W;
+        H = L.H || H;
+        OX = L.OX || 0;
+        OY = L.OY || 0;
+      }
+    }
+  } catch (e) { /* ignore */ }
+  const worldW = W + OX * 2, worldH = H + OY * 2;
+  return {
+    W: W,
+    H: H,
+    rect: rect,
+    x: function (lx) { return rect.left + (lx + OX) / worldW * rect.width; },
+    y: function (ly) { return rect.top + (ly + OY) / worldH * rect.height; }
+  };
+}
+
+function rectsOverlap(a, b, pad) {
+  const p = pad || 0;
+  return a.left < b.right + p && a.right > b.left - p && a.top < b.bottom + p && a.bottom > b.top - p;
+}
+
+function positionNameTag() {
+  const tag = UI.tag;
+  if (!tag || tag.classList.contains('hide')) return;
+  const pf = playfieldMap();
+  if (!pf) return;
+
+  // Mirror the canvas score box: rrect(8, 8, 128, 44, 8), fill rgba(14,10,30,0.55).
+  const BOX = { x: 8, y: 8, w: 128, h: 44, r: 8, pad: 8, labelY: 18, valueY: 36, labelSize: 9, valueSize: 20 };
+  const fieldLeft = pf.x(0);
+  const fieldRight = pf.x(pf.W);
+  const scoreLeft = pf.x(BOX.x);
+  const scoreRight = pf.x(BOX.x + BOX.w);
+  const scoreTop = pf.y(BOX.y);
+  const scoreBottom = pf.y(BOX.y + BOX.h);
+  const width = scoreRight - scoreLeft;
+  const height = scoreBottom - scoreTop;
+  const leftGap = scoreLeft - fieldLeft;
+  let left = fieldRight - leftGap - width;
+  let top = scoreTop;
+  let shifted = 0;
+
+  const pause = visiblePauseRect();
+  if (pause) {
+    const box = { left: left, top: top, right: left + width, bottom: top + height };
+    if (rectsOverlap(box, pause, 2)) {
+      // Slide inward just enough to clear the pause; keep the same size and the clock centered.
+      const need = (left + width + 4) - pause.left;
+      if (need > 0) {
+        left -= need;
+        shifted = need;
+      }
+      const clockRight = pf.x(pf.W / 2 - 82 + 164);
+      if (left < clockRight + 6) left = clockRight + 6;
+    }
+  }
+
+  const key = [
+    (tag.querySelector('.dd-nametag-name') || {}).textContent || '',
+    Math.round(fieldLeft * 10), Math.round(fieldRight * 10),
+    Math.round(width * 10), Math.round(height * 10),
+    Math.round(left * 10), Math.round(top * 10), Math.round(shifted * 10)
+  ].join('|');
+  if (UI.tagKey === key && tag.style.width) return;
+
+  const sx = width / BOX.w;
+  const sy = height / BOX.h;
+  const padX = BOX.pad * sx;
+  tag.style.left = left + 'px';
+  tag.style.top = top + 'px';
+  tag.style.width = width + 'px';
+  tag.style.height = height + 'px';
+  tag.style.right = 'auto';
+  tag.style.maxWidth = 'none';
+  tag.style.borderRadius = (BOX.r * Math.min(sx, sy)) + 'px';
+  tag.style.fontSize = '';
+  tag.style.padding = '0';
+  tag.dataset.shifted = shifted > 0.5 ? '1' : '0';
+
+  const label = tag.querySelector('.dd-nametag-label');
+  const value = tag.querySelector('.dd-nametag-name');
+  if (label) {
+    label.style.left = padX + 'px';
+    label.style.right = padX + 'px';
+    label.style.top = ((BOX.labelY - BOX.y) * sy) + 'px';
+    label.style.transform = 'translateY(-50%)';
+    label.style.fontSize = (BOX.labelSize * sy) + 'px';
+  }
+  if (value) {
+    value.style.left = padX + 'px';
+    value.style.right = padX + 'px';
+    value.style.top = ((BOX.valueY - BOX.y) * sy) + 'px';
+    value.style.transform = 'translateY(-50%)';
+    const avail = Math.max(0, width - padX * 2);
+    let size = BOX.valueSize * sy;
+    const minSize = 9 * sy;
+    const family = '-apple-system, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+    if (!UI.measureProbe) {
+      const probe = document.createElement('span');
+      probe.setAttribute('aria-hidden', 'true');
+      probe.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;white-space:nowrap;width:auto;height:auto;overflow:visible;pointer-events:none;';
+      document.body.appendChild(probe);
+      UI.measureProbe = probe;
+    }
+    const probe = UI.measureProbe;
+    probe.textContent = value.textContent || '';
+    function measured(px) {
+      probe.style.font = '800 ' + px + 'px ' + family;
+      return probe.offsetWidth;
+    }
+    while (size > minSize && measured(size) > avail - 1) {
+      size -= 0.5;
+    }
+    value.style.fontSize = size + 'px';
+    value.style.textOverflow = 'ellipsis';
+  }
+  UI.tagKey = key;
 }
 
 function renderPicks() {
@@ -227,6 +413,7 @@ function paint() {
     UI.root.querySelector('[data-slot="done-list"]').innerHTML = listHtml(UI.lastTop, r.name || mine);
   }
   void endCopy;
+  refreshNameTag();
 }
 
 async function withBoard(fn) {
@@ -295,6 +482,7 @@ function closeBoard() {
   UI.lastError = '';
   const G = window.Rooftop && window.Rooftop.G;
   showBtn(!G || G.state === 'title');
+  refreshNameTag();
 }
 
 async function openList() {
@@ -395,8 +583,18 @@ function mount() {
   UI.mockDb = makeMockDb();
   UI.picks = loadWords();
 
+  const host = document.getElementById('ui') || document.body;
   UI.btn = el(`<button type="button" id="dd-board-btn" class="hide">TOP SCORES</button>`);
-  (document.getElementById('ui') || document.body).appendChild(UI.btn);
+  host.appendChild(UI.btn);
+  UI.tag = el(`<div id="dd-nametag" class="hide" aria-hidden="true"></div>`);
+  document.body.appendChild(UI.tag);
+  window.addEventListener('resize', positionNameTag);
+  window.addEventListener('orientationchange', function () { setTimeout(positionNameTag, 120); });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', positionNameTag);
+    window.visualViewport.addEventListener('scroll', positionNameTag);
+  }
+  refreshNameTag();
 
   UI.root = el(`<div id="dd-board" aria-modal="true" role="dialog" aria-labelledby="dd-title">
     <div class="dd-card">
@@ -479,6 +677,7 @@ const Board = {
   },
   onState(G) {
     showBtn(!isOpen() && G && G.state === 'title');
+    refreshNameTag();
   },
   openList,
   openPicker() { openScreen('pick'); },

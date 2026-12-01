@@ -20,6 +20,55 @@
 #dd-board-btn.hide { display: none; }
 #dd-board-btn:focus-visible { outline: 3px solid #7ff6ff; outline-offset: 2px; }
 
+
+/* Saved silly name: a HUD panel that mirrors the score box on the right of the top row.
+   left, top, width, height, radius and type sizes are set in JS so the panel stays
+   the same size as the score box and the same distance from the playfield's right edge. */
+#dd-nametag {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 11;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(14, 10, 30, 0.55);
+  color: #ffffff;
+  font-family: -apple-system, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#dd-nametag.hide { display: none; }
+#dd-nametag .dd-nametag-label,
+#dd-nametag .dd-nametag-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-align: left;
+  line-height: 1;
+  pointer-events: none;
+}
+#dd-nametag .dd-nametag-label {
+  color: #9fe8ff;
+  font-weight: 700;
+  text-overflow: clip;
+}
+#dd-nametag .dd-nametag-name {
+  color: #ffffff;
+  font-weight: 800;
+  text-overflow: ellipsis;
+}
+
+
 #dd-board {
   position: fixed;
   inset: 0;

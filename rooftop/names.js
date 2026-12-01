@@ -169,6 +169,14 @@ export function isValidAssignedName(name) {
   return !!parseAssignedName(name);
 }
 
+export function formatNameTag(name) {
+  const parsed = parseAssignedName(name);
+  if (!parsed) return '';
+  const item = lookup('sound', parsed.words.sound);
+  const emoji = item && item.emoji ? item.emoji + ' ' : '';
+  return emoji + parsed.name;
+}
+
 export function matchesPreferred(base, preferred) {
   const parsed = parseAssignedName(preferred);
   return !!(parsed && parsed.base === base);

@@ -74,7 +74,21 @@ export function lastWatched(show) {
  */
 export function nextEpisode(show, progress = lastWatched(show)) {
   const seasons = airSeasons(show);
-  if (!seasons.length) return { unknown: true };
+  if (!seasons.length) {
+    // Don't leave the card stuck on "Looking up episodes" with no hint.
+    // If we already know last watched, show a provisional next episode until
+    // TMDB season lists arrive. A failed lookup gets a retry flag.
+    if (progress && progress.season && progress.episode) {
+      return {
+        season: progress.season,
+        episode: progress.episode + 1,
+        provisional: true,
+        failed: !!show.lookupError
+      };
+    }
+    if (show && show.lookupError) return { unknown: true, failed: true };
+    return { unknown: true };
+  }
   if (!progress) {
     const s = seasons[0];
     return { season: s.season_number, episode: 1, name: episodeName(show, s.season_number, 1) };
@@ -131,6 +145,7 @@ export function formatSE(season, episode) {
 
 export function upNextLine(show) {
   const n = nextEpisode(show);
+  if (n && n.unknown && n.failed) return "Couldn't look up episodes — try again";
   if (n && n.unknown) return "Next episode will show up once details load";
   if (n && n.waiting) return "Caught up, waiting for new episodes";
   if (!n) return "You've finished this show";

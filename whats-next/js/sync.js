@@ -1,3 +1,4 @@
+import { shouldPushState } from "./store.js";
 /**
  * Sync hook for the Cloudflare relay (draft only for now).
  * Lists always live in localStorage first. When a relay is reachable, changes
@@ -23,6 +24,16 @@ export function createSync({ relayUrl, device, syncKey, load, save, enabled = tr
 
   async function push(state) {
     if (!enabled || !base || base === "/") return false;
+    // Never overwrite a non-empty backup with an empty list that has no
+    // tombstones (a wipe from a failed load, a new tab, or a cleared store).
+    const localShows = (state && state.shows) || [];
+    if (localShows.length === 0) {
+      const remote = await pull();
+      if (!shouldPushState(state, remote)) {
+        lastStatus = "synced";
+        return false;
+      }
+    }
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 8000);
     try {
@@ -70,13 +81,15 @@ export function createSync({ relayUrl, device, syncKey, load, save, enabled = tr
     }
   }
 
+  function queuePush(state) {
+    if (!enabled) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => { push(state); }, 400);
+  }
+
   return {
     status: () => (enabled ? lastStatus : "off"),
-    queuePush(state) {
-      if (!enabled) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => { push(state); }, 400);
-    },
+    queuePush,
     pushNow: push,
     pull,
     async open(merge) {
@@ -84,7 +97,10 @@ export function createSync({ relayUrl, device, syncKey, load, save, enabled = tr
       if (!remote) return load();
       const local = load();
       const next = merge(local, remote);
-      if (next !== local) save(next);
+      save(next);
+      // If the union still has shows (or an explicit clear), copy it back so
+      // a sparse or empty backup is repaired. shouldPushState blocks a wipe.
+      if (shouldPushState(next, remote)) queuePush(next);
       lastStatus = "synced";
       return next;
     }

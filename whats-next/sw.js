@@ -1,4 +1,4 @@
-const CACHE = "whatsnext-v3";
+const CACHE = "whatsnext-v5";
 const SHELL = ["./","index.html","styles.css","js/app.js","js/store.js","js/progress.js","js/providers.js","js/csv.js","js/ideas.js","js/catalog.js","js/sync.js","js/mock-data.js","manifest.webmanifest","icons/icon-180.png","icons/icon-512.png"];
 
 self.addEventListener("install", event => {
@@ -17,7 +17,11 @@ self.addEventListener("fetch", event => {
   event.respondWith(
     caches.match(event.request).then(hit => hit || fetch(event.request).then(res => {
       const copy = res.clone();
-      if (res.ok) caches.open(CACHE).then(c => c.put(event.request, copy));
+      // Same-origin static files only. Relay, TMDB, and other APIs are
+      // excluded by the origin / path checks above and must not be cached.
+      if (res.ok && url.origin === self.location.origin && !url.pathname.includes("/whatsnext/")) {
+        caches.open(CACHE).then(c => c.put(event.request, copy));
+      }
       return res;
     }).catch(() => caches.match("./index.html")))
   );

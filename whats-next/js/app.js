@@ -3,11 +3,11 @@ import { nextEpisode, upNextLine, formatSE, episodeName, evaluateProgress } from
 import { demoState } from "./mock-data.js";
 import {
   STORAGE_KEY, emptyState, loadState, readStore, writeStore, deviceId,
-  listShows, getShow, upsertShow, removeShow, setStatus, markWatchedNext, mergeStates, syncKey
+  listShows, getShow, upsertShow, removeShow, clearShows, setStatus, markWatchedNext, mergeStates, syncKey
 } from "./store.js";
 import { parseNetflixCsv, guessFromRows, parseTitle, normalizeName } from "./csv.js";
 import { ideasForService } from "./ideas.js";
-import { createCatalog, tmdbImageUrl } from "./catalog.js";
+import { createCatalog, tmdbImageUrl, mapPool } from "./catalog.js";
 import { createSync, defaultRelayUrl } from "./sync.js";
 
 const $ = id => document.getElementById(id);
@@ -127,6 +127,7 @@ function cardHTML(show) {
   const next = nextEpisode(show);
   const up = show.status === "watching" ? upNextLine(show) : (show.status === "finished" ? "Finished" : "Not started yet");
   const watchingBtn = () => {
+    if (next && next.failed) return `<button class="watchbtn" data-act="retry-lookup" data-id="${esc(show.id)}" type="button">Retry lookup</button>`;
     if (next && next.unknown) return `<button class="watchbtn" type="button" disabled>Looking up episodes</button>`;
     if (next && next.waiting) return `<button class="watchbtn" type="button" disabled>Caught up, waiting for new episodes</button>`;
     if (next) return `<button class="watchbtn" data-act="watched" data-id="${esc(show.id)}" type="button">Watched next ep</button>`;
@@ -370,7 +371,7 @@ async function saveImport() {
         episodeCount: 0,
         ended: false
       };
-    } else if (!catalog.mock) {
+    } else if (!catalog.mock && needsTmdbHydrate(show)) {
       try { show = await catalog.details(show.id, { seasons: g.season ? [g.season] : undefined }); } catch (e) { /* keep match */ }
     }
     const progress = g.season && g.episode ? { season: g.season, episode: g.episode } : null;
@@ -393,26 +394,24 @@ async function saveImport() {
   view = "watching";
   render();
   toast(added ? `Saved ${added} show${added === 1 ? "" : "s"}` : "Nothing was saved");
-  await hydrateListed();
+  hydrateListed();
 }
 
-async function catalogForImport(rows) {
+async function catalogForImport(rows, onProgress) {
   const names = [...new Set(rows.map(r => r.showName).filter(Boolean))];
   if (catalog.mock) return catalog.allMock();
   const found = [];
   const seen = new Set();
-  for (const name of names) {
-    try {
-      const hit = await catalog.lookupTitle(name);
-      if (!hit || seen.has(String(hit.id))) continue;
-      seen.add(String(hit.id));
-      const seasons = [...new Set(rows
-        .filter(r => normalizeName(r.showName) === normalizeName(name) || normalizeName(r.showName) === normalizeName(hit.name))
-        .map(r => r.season)
-        .filter(Boolean))];
-      found.push(await catalog.details(hit.id, { seasons }));
-    } catch { /* keep going so one miss doesn't block the file */ }
-  }
+  await mapPool(names, 3, async name => {
+    const hit = await catalog.lookupTitle(name);
+    if (!hit || seen.has(String(hit.id))) return;
+    seen.add(String(hit.id));
+    const seasons = [...new Set(rows
+      .filter(r => normalizeName(r.showName) === normalizeName(name) || normalizeName(r.showName) === normalizeName(hit.name))
+      .map(r => r.season)
+      .filter(Boolean))];
+    found.push(await catalog.details(hit.id, { seasons }));
+  }, onProgress);
   return found;
 }
 
@@ -425,7 +424,14 @@ function handleFile(file) {
     if (msg) msg.textContent = "Looking up your shows…";
     try {
       const parsed = parseNetflixCsv(String(reader.result || ""));
-      const cat = await catalogForImport(parsed.rows);
+      const names = [...new Set(parsed.rows.map(r => r.showName).filter(Boolean))];
+      setLookupProgress(0, names.length || 1, names.length ? `Looking up 0 of ${names.length}` : "Looking up your shows…");
+      const cat = await catalogForImport(parsed.rows, (done, total) => {
+        const line = `Looking up ${done} of ${total}`;
+        if (msg) msg.textContent = line;
+        setLookupProgress(done, total, line);
+      });
+      setLookupProgress(1, 1);
       const guesses = guessFromRows(parsed.rows, cat);
       hide("importsheet");
       show("reviewsheet");
@@ -446,54 +452,126 @@ function needsTmdbHydrate(show) {
   return false;
 }
 
+function mergeHydrated(existing, fresh) {
+  return {
+    ...fresh,
+    status: existing.status,
+    progress: existing.progress,
+    addedAt: existing.addedAt,
+    service: existing.service || (fresh.providers && fresh.providers[0] && fresh.providers[0].id) || "",
+    source: existing.source,
+    estimated: existing.estimated,
+    updatedAt: existing.updatedAt,
+    isMovie: existing.isMovie,
+    lookupError: false
+  };
+}
+
 async function resolveShowFromTmdb(show) {
+  // Light details are enough to leave "Looking up episodes": season lists
+  // already include episode_count. Episode names are only fetched when import
+  // asks for a specific season.
   if (/^\d+$/.test(String(show.id))) {
-    return catalog.details(show.id, { light: false, seasons: show.progress && show.progress.season ? [show.progress.season] : undefined });
+    return catalog.details(show.id, { light: true });
   }
   const q = (parseTitle(show.name).showName || show.name || "").trim();
   if (!q) return null;
   const hit = await catalog.lookupTitle(q);
   if (!hit) return null;
-  return catalog.details(hit.id, { light: false });
+  return catalog.details(hit.id, { light: true });
 }
 
-async function hydrateListed() {
-  const rows = state.shows || [];
-  if (!rows.length) return;
-  let changed = false;
-  const next = [];
-  for (const s of rows) {
-    let show = s;
-    if (!catalog.mock && !s.isMovie && needsTmdbHydrate(s)) {
-      try {
-        const fresh = await resolveShowFromTmdb(s);
-        if (fresh) {
-          show = {
-            ...fresh,
-            status: s.status,
-            progress: s.progress,
-            addedAt: s.addedAt,
-            service: s.service || (fresh.providers && fresh.providers[0] && fresh.providers[0].id) || "",
-            source: s.source,
-            estimated: s.estimated,
-            updatedAt: s.updatedAt
-          };
-        }
-      } catch { /* keep existing row */ }
-    }
-    const ev = evaluateProgress(show, show.progress);
-    // Never treat missing episode data as finished. Demote a false "finished" from the old import.
-    if (show.status === "finished" && ev.status === "watching" && !show.isMovie) {
-      show = { ...show, status: "watching" };
-    }
-    if (show !== s || show.status !== s.status || show.id !== s.id || (show.poster && show.poster !== s.poster)) changed = true;
-    next.push(show);
+function patchShowInState(previousId, show) {
+  const cur = state.shows || [];
+  const idx = cur.findIndex(x => String(x.id) === String(previousId) || String(x.id) === String(show.id));
+  const next = cur.slice();
+  if (idx >= 0) next[idx] = show;
+  else next.push(show);
+  state = { ...state, shows: next };
+}
+
+function applyProgressRules(show) {
+  const ev = evaluateProgress(show, show.progress);
+  if (show.status === "finished" && ev.status === "watching" && !show.isMovie) {
+    return { ...show, status: "watching" };
   }
-  if (changed) {
-    state = { ...state, shows: next };
+  return show;
+}
+
+let hydrateRun = 0;
+async function hydrateListed() {
+  const run = ++hydrateRun;
+  const rows = (state.shows || []).slice();
+  if (!rows.length) return;
+
+  // Demote false "finished" flags immediately so Watching isn't empty
+  // while lookups are still running.
+  let demoted = false;
+  const demote = rows.map(s => {
+    const next = applyProgressRules(s);
+    if (next.status !== s.status) demoted = true;
+    return next;
+  });
+  if (demoted) {
+    state = { ...state, shows: demote };
     persist();
     render();
   }
+
+  if (catalog.mock) return;
+  const jobs = (state.shows || []).filter(s => !s.isMovie && needsTmdbHydrate(s));
+  if (!jobs.length) return;
+
+  const total = jobs.length;
+  setLookupProgress(0, total, `Looking up 0 of ${total}`);
+  await mapPool(jobs, 3, async s => {
+    if (run !== hydrateRun) return;
+    let show = s;
+    try {
+      const fresh = await resolveShowFromTmdb(s);
+      if (fresh) show = mergeHydrated(s, fresh);
+      else show = { ...s, lookupError: true };
+    } catch {
+      show = { ...s, lookupError: true };
+    }
+    show = applyProgressRules(show);
+    if (run !== hydrateRun) return;
+    patchShowInState(s.id, show);
+    persist();
+    render();
+    if (openShowId && (String(openShowId) === String(s.id) || String(openShowId) === String(show.id))) {
+      openShowId = show.id;
+      renderDetail(show);
+    }
+  }, (done, tot) => {
+    if (run === hydrateRun) setLookupProgress(done, tot, `Looking up ${done} of ${tot}`);
+  });
+  if (run === hydrateRun) setLookupProgress(total, total);
+}
+
+async function retryLookup(id) {
+  const s = getShow(state, id);
+  if (!s) return;
+  const waiting = { ...s, lookupError: false };
+  patchShowInState(s.id, waiting);
+  render();
+  toast("Looking up this show…");
+  let show = waiting;
+  try {
+    const fresh = await resolveShowFromTmdb(s);
+    if (fresh) show = applyProgressRules(mergeHydrated(s, fresh));
+    else show = { ...s, lookupError: true };
+  } catch {
+    show = { ...s, lookupError: true };
+  }
+  patchShowInState(s.id, show);
+  persist();
+  render();
+  if (openShowId && (String(openShowId) === String(s.id) || String(openShowId) === String(show.id))) {
+    openShowId = show.id;
+    renderDetail(show);
+  }
+  toast(show.lookupError ? "Still couldn't look that up — try again" : "Show details updated");
 }
 
 
@@ -503,6 +581,10 @@ function onMainClick(e) {
     e.preventDefault();
     e.stopPropagation();
     const id = act.dataset.id;
+    if (act.dataset.act === "retry-lookup") {
+      retryLookup(id);
+      return;
+    }
     if (act.dataset.act === "watched") {
       const res = markWatchedNext(state, id);
       state = res.state;
@@ -586,10 +668,10 @@ function wire() {
     view = "watching";
     render();
     toast("Sample list loaded");
-    await hydrateListed();
+    hydrateListed();
   };
   $("setreset").onclick = () => {
-    state = emptyState();
+    state = clearShows(state);
     persist();
     hide("settingsheet");
     render();
@@ -615,6 +697,17 @@ function updateStatusBanner() {
   }
   ban.textContent = "";
   ban.classList.add("hidden");
+}
+
+function setLookupProgress(done, total, message) {
+  const ban = $("statusbanner");
+  if (!ban) return;
+  if (!total || done >= total) {
+    updateStatusBanner();
+    return;
+  }
+  ban.textContent = message || `Looking up ${done} of ${total}`;
+  ban.classList.remove("hidden");
 }
 
 async function boot() {
@@ -655,9 +748,10 @@ async function boot() {
 
   wire();
   render();
-  await hydrateListed();
-  if (view === "ideas") refreshLiveIdeas();
   document.body.dataset.ready = "1";
+  hydrateListed().catch(() => {}).finally(() => {
+    if (view === "ideas") refreshLiveIdeas();
+  });
 }
 
 boot();

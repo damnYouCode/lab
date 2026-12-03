@@ -358,7 +358,7 @@ async function saveImport() {
     let show = g.match;
     if (!show) {
       show = {
-        id: "csv:" + g.showName.toLowerCase().replace(/\s+/g, "-"),
+        id: "csv:" + normalizeName(g.showName).replace(/\s+/g, "-"),
         name: g.showName,
         year: "",
         overview: "Added from a Netflix viewing file.",
@@ -482,12 +482,12 @@ async function resolveShowFromTmdb(show) {
 }
 
 function patchShowInState(previousId, show) {
-  const cur = state.shows || [];
-  const idx = cur.findIndex(x => String(x.id) === String(previousId) || String(x.id) === String(show.id));
-  const next = cur.slice();
-  if (idx >= 0) next[idx] = show;
-  else next.push(show);
-  state = { ...state, shows: next };
+  const prev = getShow(state, previousId);
+  const incoming = prev ? { ...prev, ...show, id: show.id || prev.id } : show;
+  state = upsertShow(state, incoming);
+  if (openShowId && (String(openShowId) === String(previousId) || String(openShowId) === String(incoming.id))) {
+    openShowId = (getShow(state, incoming.id) || incoming).id;
+  }
 }
 
 function applyProgressRules(show) {
@@ -737,7 +737,16 @@ async function boot() {
     enabled: true
   });
 
+  let rawStored = null;
+  try { rawStored = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch {}
   state = readStore();
+  // If load collapsed title-key + TMDB-key copies, persist tombstones now so
+  // a failed sync still stays clean and the next push can tidy the backup.
+  const rawCount = rawStored && Array.isArray(rawStored.shows) ? rawStored.shows.length : 0;
+  const rawStones = rawStored && Array.isArray(rawStored.tombstones) ? rawStored.tombstones.length : 0;
+  if (rawCount > (state.shows || []).length || (state.tombstones || []).length > rawStones) {
+    persist();
+  }
   if (wantDemo && !(state.shows || []).length) {
     state = loadState(demoState());
     persist();

@@ -9,10 +9,17 @@
  *   GET  {relay}whatsnext/state?device=
  *   GET  {relay}whatsnext/tmdb?path=/search/tv&query=...
  */
-export function createSync({ relayUrl, device, load, save, enabled = true }) {
+export function createSync({ relayUrl, device, syncKey, load, save, enabled = true }) {
   const base = String(relayUrl || "").replace(/\/?$/, "/");
   let timer = null;
   let lastStatus = "local"; // local | synced | queued | error | off
+
+  function authHeaders(extra) {
+    const h = Object.assign({}, extra || {});
+    if (syncKey) h["X-WhatsNext-Key"] = syncKey;
+    return h;
+  }
+
 
   async function push(state) {
     if (!enabled || !base || base === "/") return false;
@@ -21,7 +28,7 @@ export function createSync({ relayUrl, device, load, save, enabled = true }) {
     try {
       const res = await fetch(base + "whatsnext/sync", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ type: "whatsnext", device, updatedAt: state.updatedAt, state }),
         keepalive: true,
         signal: ctrl.signal
@@ -50,6 +57,7 @@ export function createSync({ relayUrl, device, load, save, enabled = true }) {
     try {
       const res = await fetch(base + "whatsnext/state?device=" + encodeURIComponent(device), {
         cache: "no-store",
+        headers: authHeaders(),
         signal: ctrl.signal
       });
       if (!res.ok) return null;

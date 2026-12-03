@@ -3,6 +3,8 @@ import { nextEpisode, watchedNext } from "./progress.js";
 export const STORAGE_KEY = "whatsnext.v1";
 export const DEVICE_KEY = "whatsnext.device";
 export const DEVICE_RE = /^[0-9a-f]{32}$/;
+export const SYNC_KEY = "whatsnext.syncKey";
+export const SYNC_KEY_RE = /^[0-9a-f]{64}$/;
 
 export function emptyState() {
   return { version: 1, updatedAt: new Date().toISOString(), shows: [] };
@@ -26,6 +28,19 @@ export function deviceId(storage = globalThis.localStorage) {
     (globalThis.crypto || { getRandomValues: a => a.map((_, i) => a[i] = Math.floor(Math.random() * 256)) }).getRandomValues(b);
     d = Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
     try { if (storage) storage.setItem(DEVICE_KEY, d); } catch (e) { /* ignore */ }
+  }
+  return d;
+}
+
+
+export function syncKey(storage = globalThis.localStorage) {
+  let d = null;
+  try { d = storage && storage.getItem(SYNC_KEY); } catch (e) { d = null; }
+  if (!SYNC_KEY_RE.test(d || "")) {
+    const b = new Uint8Array(32);
+    (globalThis.crypto || { getRandomValues: a => { for (let i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256); return a; } }).getRandomValues(b);
+    d = Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
+    try { if (storage) storage.setItem(SYNC_KEY, d); } catch (e) { /* ignore */ }
   }
   return d;
 }

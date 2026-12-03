@@ -3,7 +3,7 @@ import { nextEpisode, upNextLine, formatSE, episodeName } from "./progress.js";
 import { demoState } from "./mock-data.js";
 import {
   STORAGE_KEY, emptyState, loadState, readStore, writeStore, deviceId,
-  listShows, getShow, upsertShow, removeShow, setStatus, markWatchedNext, mergeStates
+  listShows, getShow, upsertShow, removeShow, setStatus, markWatchedNext, mergeStates, syncKey
 } from "./store.js";
 import { parseNetflixCsv, guessFromRows } from "./csv.js";
 import { ideasForService } from "./ideas.js";
@@ -530,6 +530,7 @@ async function boot() {
   sync = createSync({
     relayUrl: relay,
     device,
+    syncKey: syncKey(),
     load: () => state,
     save: s => { state = writeStore(s); },
     enabled: true

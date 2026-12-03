@@ -88,3 +88,8 @@ h1{font-size:30px;font-weight:900;margin:0;letter-spacing:-.5px;background:linea
 .reviewlist{overflow:auto;flex:1;-webkit-overflow-scrolling:touch;padding-bottom:8px}
 .reviewacts{position:sticky;bottom:0;background:var(--card);padding:10px 0 calc(env(safe-area-inset-bottom) + 14px);border-top:1px solid #2a2a3d}
 .also{width:100%;margin-top:6px;font-size:12px;color:var(--dim);font-weight:700}
+
+.guess .importpick{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.guess .importpick select{background:var(--card);color:var(--text);border:1px solid #2a2a3d;border-radius:10px;padding:6px 8px;font-size:13px;font-weight:700}
+.estflag{display:inline-block;margin-top:6px;padding:3px 8px;border-radius:999px;background:rgba(255,176,32,.12);border:1px solid rgba(255,176,32,.35);color:var(--warn);font-size:11px;font-weight:800;letter-spacing:.2px}
+.guess .poster{width:52px;min-height:78px;border-radius:10px}

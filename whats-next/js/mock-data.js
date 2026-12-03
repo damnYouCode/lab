@@ -22,7 +22,10 @@ function tv(p) {
     providers: normalizeProviders((p.providers || []).map(id => ({ provider_id: id }))),
     seasons: p.seasons,
     seasonCount: (p.seasons || []).filter(s => s.season_number > 0).length,
-    episodeCount: (p.seasons || []).reduce((n, s) => n + (s.season_number > 0 ? s.episode_count : 0), 0)
+    episodeCount: (p.seasons || []).reduce((n, s) => n + (s.season_number > 0 ? s.episode_count : 0), 0),
+    tmdbStatus: p.ended ? "Ended" : (p.tmdbStatus || "Returning Series"),
+    inProduction: p.ended ? false : (p.inProduction !== false),
+    ended: p.ended === true
   };
 }
 
@@ -63,7 +66,7 @@ export const MOCK_SHOWS = [
     seasons: [season(1, 10, 2019), season(2, 10, 2021), season(3, 10, 2023), season(4, 10, 2025)]
   }),
   tv({
-    id: 97546, name: "Ted Lasso", year: 2020, color: "#1e5a3a", popularity: 88,
+    id: 97546, name: "Ted Lasso", ended: true, year: 2020, color: "#1e5a3a", popularity: 88,
     genres: ["Comedy", "Drama"], providers: [APPLE],
     overview: "An American football coach is hired to run a struggling English soccer team, and wins people over anyway.",
     seasons: [season(1, 10, 2020), season(2, 12, 2021), season(3, 12, 2023)]

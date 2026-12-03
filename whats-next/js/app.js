@@ -1,13 +1,13 @@
 import { SERVICES, splitProviders } from "./providers.js";
-import { nextEpisode, upNextLine, formatSE, episodeName } from "./progress.js";
+import { nextEpisode, upNextLine, formatSE, episodeName, evaluateProgress } from "./progress.js";
 import { demoState } from "./mock-data.js";
 import {
   STORAGE_KEY, emptyState, loadState, readStore, writeStore, deviceId,
   listShows, getShow, upsertShow, removeShow, setStatus, markWatchedNext, mergeStates, syncKey
 } from "./store.js";
-import { parseNetflixCsv, guessFromRows } from "./csv.js";
+import { parseNetflixCsv, guessFromRows, parseTitle, normalizeName } from "./csv.js";
 import { ideasForService } from "./ideas.js";
-import { createCatalog } from "./catalog.js";
+import { createCatalog, tmdbImageUrl } from "./catalog.js";
 import { createSync, defaultRelayUrl } from "./sync.js";
 
 const $ = id => document.getElementById(id);
@@ -51,21 +51,20 @@ function posterHTML(show, cls = "poster") {
   const letter = esc(monogram(show.name));
   const color = show.posterColor || "#2a2a3d";
   const src = posterUrl(show);
-  return `<div class="${cls}" style="background:${esc(color)}">${src ? `<img src="${esc(src)}" alt="">` : ""}<span class="ph" aria-hidden="true">${letter}</span></div>`;
+  const img = src ? `<img src="${esc(src)}" alt="" referrerpolicy="no-referrer" decoding="async">` : "";
+  return `<div class="${cls}" style="background:${esc(color)}">${img}<span class="ph" aria-hidden="true">${letter}</span></div>`;
 }
 function posterUrl(show) {
   if (!show) return "";
-  if (show.poster && show.poster.startsWith("http")) return show.poster;
-  if (show.poster && show.poster.startsWith("/")) return "https://image.tmdb.org/t/p/w185" + show.poster;
-  return "";
+  return tmdbImageUrl(show.poster || show.poster_path);
 }
 function logosHTML(providers, withCredit) {
   const { primary, also } = splitProviders(providers || []);
   if (!primary.length && !also.length) return "";
   const logos = primary.map(p => {
     if (p.logo) {
-      const src = p.logo.startsWith("http") ? p.logo : "https://image.tmdb.org/t/p/w45" + p.logo;
-      return `<span class="logo" title="${esc(p.name)}"><img src="${esc(src)}" alt="${esc(p.name)}"></span>`;
+      const src = tmdbImageUrl(p.logo, "w45");
+      return `<span class="logo" title="${esc(p.name)}"><img src="${esc(src)}" alt="${esc(p.name)}" referrerpolicy="no-referrer" decoding="async"></span>`;
     }
     return `<span class="logo" title="${esc(p.name)}" style="background:${esc(p.color || "#8a8aa3")}">${esc(p.short || p.name)}</span>`;
   }).join("");
@@ -127,11 +126,13 @@ function renderList(main, status) {
 function cardHTML(show) {
   const next = nextEpisode(show);
   const up = show.status === "watching" ? upNextLine(show) : (show.status === "finished" ? "Finished" : "Not started yet");
-  const btn = show.status === "watching"
-    ? (next
-      ? `<button class="watchbtn" data-act="watched" data-id="${esc(show.id)}" type="button">Watched next ep</button>`
-      : `<button class="watchbtn" data-act="watched" data-id="${esc(show.id)}" type="button" disabled>You've finished this show</button>`)
-    : "";
+  const watchingBtn = () => {
+    if (next && next.unknown) return `<button class="watchbtn" type="button" disabled>Looking up episodes</button>`;
+    if (next && next.waiting) return `<button class="watchbtn" type="button" disabled>Caught up, waiting for new episodes</button>`;
+    if (next) return `<button class="watchbtn" data-act="watched" data-id="${esc(show.id)}" type="button">Watched next ep</button>`;
+    return `<button class="watchbtn" data-act="watched" data-id="${esc(show.id)}" type="button" disabled>You've finished this show</button>`;
+  };
+  const btn = show.status === "watching" ? watchingBtn() : "";
   const secondary = show.status === "want"
     ? `<div class="rowbtns"><button class="mini" data-act="start" data-id="${esc(show.id)}" type="button">Start watching</button></div>`
     : "";
@@ -140,7 +141,7 @@ function cardHTML(show) {
     <div class="body">
       <div class="name">${esc(show.name)}</div>
       <div class="meta">${esc(countsLine(show))}</div>
-      <div class="upnext${next ? "" : " done"}">${esc(up)}</div>
+      <div class="upnext${next && !next.waiting && !next.unknown ? "" : " done"}">${esc(up)}</div>
       ${logosHTML(show.providers, false)}
       ${btn}${secondary}
     </div>
@@ -157,7 +158,7 @@ function renderIdeas(main) {
   }
   main.innerHTML = `<div class="grid">${ideas.map(({ show }) => `
     <button class="tile" data-open="${esc(show.id)}" type="button">
-      <div class="art" style="background:${esc(show.posterColor || "#2a2a3d")}">${posterUrl(show) ? `<img src="${esc(posterUrl(show))}" alt="">` : ""}<span class="ph">${esc(monogram(show.name))}</span></div>
+      <div class="art" style="background:${esc(show.posterColor || "#2a2a3d")}">${posterUrl(show) ? `<img src="${esc(posterUrl(show))}" alt="" referrerpolicy="no-referrer" decoding="async">` : ""}<span class="ph">${esc(monogram(show.name))}</span></div>
       <div class="info">
         <div class="name">${esc(show.name)}</div>
         <div class="meta">${esc(countsLine(show))}</div>
@@ -267,6 +268,21 @@ async function searchShows() {
   }
 }
 
+function seasonOptions(show, selected) {
+  const seasons = (show && show.seasons || []).filter(s => (s.season_number || 0) > 0);
+  const nums = seasons.length ? seasons.map(s => s.season_number) : [1, 2, 3, 4, 5, 6, 7, 8];
+  if (selected && !nums.includes(Number(selected))) nums.unshift(Number(selected));
+  return nums.map(n => `<option value="${n}"${Number(selected) === n ? " selected" : ""}>Season ${n}</option>`).join("");
+}
+function episodeOptions(show, season, selected) {
+  const s = ((show && show.seasons) || []).find(x => x.season_number === Number(season));
+  const count = s ? (s.episode_count || (s.episodes || []).length || 24) : 24;
+  const n = Math.max(count, Number(selected) || 1, 1);
+  return Array.from({ length: n }, (_, i) => i + 1)
+    .map(e => `<option value="${e}"${Number(selected) === e ? " selected" : ""}>Episode ${e}</option>`)
+    .join("");
+}
+
 function renderReview(guesses) {
   pendingGuesses = guesses;
   const panel = $("reviewpanel");
@@ -278,7 +294,7 @@ function renderReview(guesses) {
   panel.classList.add("review");
   panel.innerHTML = `
     <h2>Review import</h2>
-    <div class="sub">We guessed these shows from your Netflix file. Uncheck anything you don't want, then save.</div>
+    <div class="sub">We guessed these shows from your Netflix file. Uncheck anything you don't want, and fix a season or episode if the guess is off, then save.</div>
     <div class="reviewlist" id="guesslist">${guesses.map((g, i) => guessHTML(g, i)).join("")}</div>
     <div class="reviewacts">
       <button class="big" id="reviewsave" type="button" style="margin-top:0">Save to my lists</button>
@@ -287,19 +303,47 @@ function renderReview(guesses) {
   `;
   $("reviewsave").onclick = saveImport;
   $("reviewclose").onclick = () => hide("reviewsheet");
+  panel.querySelectorAll("select[data-f=season]").forEach(sel => {
+    sel.addEventListener("change", () => {
+      const i = Number(sel.dataset.i);
+      const g = pendingGuesses[i];
+      if (!g) return;
+      g.season = Number(sel.value) || g.season;
+      const ep = panel.querySelector(`select[data-i="${i}"][data-f=episode]`);
+      if (ep) ep.innerHTML = episodeOptions(g.match, g.season, g.episode);
+    });
+  });
+  panel.querySelectorAll("select[data-f]").forEach(sel => {
+    sel.addEventListener("change", () => {
+      const i = Number(sel.dataset.i);
+      const g = pendingGuesses[i];
+      if (!g) return;
+      if (sel.dataset.f === "season") g.season = Number(sel.value) || null;
+      if (sel.dataset.f === "episode") { g.episode = Number(sel.value) || null; g.estimated = false; }
+      if (sel.dataset.f === "status") g.status = sel.value;
+    });
+  });
 }
 
 function guessHTML(g, i) {
   const se = g.season && g.episode ? formatSE(g.season, g.episode) : g.season ? "S" + g.season : (g.isMovie ? "Movie" : "Progress unknown");
-  const match = g.match ? countsLine(g.match) : "Not in the sample catalog — we'll add the name anyway";
-  const label = g.status === "finished" ? "Finished" : "Watching";
+  const label = g.status === "finished" ? "Finished" : (g.caughtUp ? "Caught up" : "Watching");
   const when = g.date ? g.date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : g.dateText;
+  const poster = posterHTML(g.match || { name: g.showName, poster: null });
+  const pick = g.isMovie ? "" : `
+      <div class="importpick">
+        <select data-i="${i}" data-f="season" aria-label="Season">${seasonOptions(g.match, g.season)}</select>
+        <select data-i="${i}" data-f="episode" aria-label="Episode">${episodeOptions(g.match, g.season, g.episode)}</select>
+        <select data-i="${i}" data-f="status" aria-label="List">${g.status === "finished" ? `<option value="watching">Watching</option><option value="finished" selected>Finished</option>` : `<option value="watching" selected>Watching</option><option value="finished">Finished</option>`}</select>
+      </div>
+      ${g.estimated ? `<div class="estflag">Estimated from ${g.episode} episode${g.episode === 1 ? "" : "s"} in your file — adjust if that's not right.</div>` : ""}`;
   return `<label class="guess">
     <input class="sel" type="checkbox" data-i="${i}" ${g.included ? "checked" : ""}>
+    ${poster}
     <div style="flex:1;min-width:0">
       <h3>${esc(g.showName)}</h3>
       <div class="meta">${esc(label)} · ${esc(se)}${g.episodeName ? " · " + esc(g.episodeName) : ""} · ${esc(g.plays)} play${g.plays === 1 ? "" : "s"} · last ${esc(when)}</div>
-      <div class="sub">${esc(match)}</div>
+      ${pick}
     </div>
   </label>`;
 }
@@ -323,17 +367,24 @@ async function saveImport() {
         providers: [{ id: "netflix", name: "Netflix", color: "#e50914", short: "N", tmdb: 8, logo: null }],
         seasons: [],
         seasonCount: g.season || 0,
-        episodeCount: 0
+        episodeCount: 0,
+        ended: false
       };
-    } else {
-      try { show = await catalog.details(show.id); } catch (e) { /* keep match */ }
+    } else if (!catalog.mock) {
+      try { show = await catalog.details(show.id, { seasons: g.season ? [g.season] : undefined }); } catch (e) { /* keep match */ }
     }
     const progress = g.season && g.episode ? { season: g.season, episode: g.episode } : null;
+    const ev = g.isMovie ? { status: "finished" } : evaluateProgress(show, progress);
+    const status = g.status === "finished" ? "finished" : ev.status;
     state = upsertShow(state, {
       ...show,
-      status: g.status,
-      progress,
-      service: "netflix"
+      status,
+      progress: g.isMovie ? null : progress,
+      service: "netflix",
+      source: "netflix-csv",
+      isMovie: !!g.isMovie,
+      media: g.isMovie ? "movie" : (show.media || "tv"),
+      estimated: !!g.estimated
     });
     added++;
   }
@@ -342,22 +393,109 @@ async function saveImport() {
   view = "watching";
   render();
   toast(added ? `Saved ${added} show${added === 1 ? "" : "s"}` : "Nothing was saved");
+  await hydrateListed();
+}
+
+async function catalogForImport(rows) {
+  const names = [...new Set(rows.map(r => r.showName).filter(Boolean))];
+  if (catalog.mock) return catalog.allMock();
+  const found = [];
+  const seen = new Set();
+  for (const name of names) {
+    try {
+      const hit = await catalog.lookupTitle(name);
+      if (!hit || seen.has(String(hit.id))) continue;
+      seen.add(String(hit.id));
+      const seasons = [...new Set(rows
+        .filter(r => normalizeName(r.showName) === normalizeName(name) || normalizeName(r.showName) === normalizeName(hit.name))
+        .map(r => r.season)
+        .filter(Boolean))];
+      found.push(await catalog.details(hit.id, { seasons }));
+    } catch { /* keep going so one miss doesn't block the file */ }
+  }
+  return found;
 }
 
 function handleFile(file) {
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = () => {
-    const parsed = parseNetflixCsv(String(reader.result || ""));
-    const catalogShows = catalog.mock ? catalog.allMock() : (state.shows || []);
-    // In mock mode, match against the sample catalog. Live mode still matches known shows; unmatched names are kept.
-    const guesses = guessFromRows(parsed.rows, catalog.mock ? catalog.allMock() : catalogShows.concat(catalog.allMock ? catalog.allMock() : []));
-    hide("importsheet");
-    show("reviewsheet");
-    renderReview(guesses);
+  reader.onload = async () => {
+    const msg = $("importpanel") ? $("importpanel").querySelector(".sub") : null;
+    const prev = msg ? msg.textContent : "";
+    if (msg) msg.textContent = "Looking up your shows…";
+    try {
+      const parsed = parseNetflixCsv(String(reader.result || ""));
+      const cat = await catalogForImport(parsed.rows);
+      const guesses = guessFromRows(parsed.rows, cat);
+      hide("importsheet");
+      show("reviewsheet");
+      renderReview(guesses);
+    } finally {
+      if (msg && prev) msg.textContent = prev;
+    }
   };
   reader.readAsText(file);
 }
+
+function needsTmdbHydrate(show) {
+  const numeric = /^\d+$/.test(String(show && show.id));
+  if (!numeric) return true;
+  if (!(show.poster || show.poster_path)) return true;
+  if (!(show.seasons && show.seasons.length)) return true;
+  if (show.tmdbStatus == null && show.ended == null) return true;
+  return false;
+}
+
+async function resolveShowFromTmdb(show) {
+  if (/^\d+$/.test(String(show.id))) {
+    return catalog.details(show.id, { light: false, seasons: show.progress && show.progress.season ? [show.progress.season] : undefined });
+  }
+  const q = (parseTitle(show.name).showName || show.name || "").trim();
+  if (!q) return null;
+  const hit = await catalog.lookupTitle(q);
+  if (!hit) return null;
+  return catalog.details(hit.id, { light: false });
+}
+
+async function hydrateListed() {
+  const rows = state.shows || [];
+  if (!rows.length) return;
+  let changed = false;
+  const next = [];
+  for (const s of rows) {
+    let show = s;
+    if (!catalog.mock && !s.isMovie && needsTmdbHydrate(s)) {
+      try {
+        const fresh = await resolveShowFromTmdb(s);
+        if (fresh) {
+          show = {
+            ...fresh,
+            status: s.status,
+            progress: s.progress,
+            addedAt: s.addedAt,
+            service: s.service || (fresh.providers && fresh.providers[0] && fresh.providers[0].id) || "",
+            source: s.source,
+            estimated: s.estimated,
+            updatedAt: s.updatedAt
+          };
+        }
+      } catch { /* keep existing row */ }
+    }
+    const ev = evaluateProgress(show, show.progress);
+    // Never treat missing episode data as finished. Demote a false "finished" from the old import.
+    if (show.status === "finished" && ev.status === "watching" && !show.isMovie) {
+      show = { ...show, status: "watching" };
+    }
+    if (show !== s || show.status !== s.status || show.id !== s.id || (show.poster && show.poster !== s.poster)) changed = true;
+    next.push(show);
+  }
+  if (changed) {
+    state = { ...state, shows: next };
+    persist();
+    render();
+  }
+}
+
 
 function onMainClick(e) {
   const act = e.target.closest("[data-act]");
@@ -404,36 +542,6 @@ function onMainClick(e) {
   if (open) {
     e.preventDefault();
     openShow(open.dataset.open);
-  }
-}
-
-async function hydrateListed() {
-  if (catalog.mock) return;
-  const rows = state.shows || [];
-  if (!rows.length) return;
-  let changed = false;
-  const next = [];
-  for (const s of rows) {
-    if (!/^\d+$/.test(String(s.id))) { next.push(s); continue; }
-    try {
-      const fresh = await catalog.details(s.id, { light: true });
-      next.push({
-        ...fresh,
-        status: s.status,
-        progress: s.progress,
-        addedAt: s.addedAt,
-        service: s.service || (fresh.providers && fresh.providers[0] && fresh.providers[0].id) || "",
-        updatedAt: s.updatedAt
-      });
-      changed = true;
-    } catch {
-      next.push(s);
-    }
-  }
-  if (changed) {
-    state = { ...state, shows: next };
-    persist();
-    render();
   }
 }
 

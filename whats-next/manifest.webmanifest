@@ -1,0 +1,15 @@
+{
+  "name": "What's Next",
+  "short_name": "What's Next",
+  "description": "Track the shows you're watching, the ones you want to watch, and ideas for what to watch next.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0b12",
+  "theme_color": "#0b0b12",
+  "icons": [
+    { "src": "icons/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

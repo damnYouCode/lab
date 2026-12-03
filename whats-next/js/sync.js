@@ -1,0 +1,97 @@
+/**
+ * Sync hook for the Cloudflare relay (draft only for now).
+ * Lists always live in localStorage first. When a relay is reachable, changes
+ * are copied quietly, and a newer copy is pulled on open.
+ *
+ * Endpoints (see /workspace/whats-next/relay-draft/):
+ *   GET  {relay}whatsnext/config
+ *   POST {relay}whatsnext/sync     {device, updatedAt, state}
+ *   GET  {relay}whatsnext/state?device=
+ *   GET  {relay}whatsnext/tmdb?path=/search/tv&query=...
+ */
+export function createSync({ relayUrl, device, load, save, enabled = true }) {
+  const base = String(relayUrl || "").replace(/\/?$/, "/");
+  let timer = null;
+  let lastStatus = "local"; // local | synced | queued | error | off
+
+  async function push(state) {
+    if (!enabled || !base || base === "/") return false;
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const res = await fetch(base + "whatsnext/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "whatsnext", device, updatedAt: state.updatedAt, state }),
+        keepalive: true,
+        signal: ctrl.signal
+      });
+      let ok = res.ok;
+      if (ok) {
+        try {
+          const j = await res.json();
+          if (j && j.ok === false) ok = false;
+        } catch (e) { /* empty body is fine */ }
+      }
+      lastStatus = ok ? "synced" : "queued";
+      return ok;
+    } catch (e) {
+      lastStatus = "queued";
+      return false;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  async function pull() {
+    if (!enabled || !base || base === "/") return null;
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const res = await fetch(base + "whatsnext/state?device=" + encodeURIComponent(device), {
+        cache: "no-store",
+        signal: ctrl.signal
+      });
+      if (!res.ok) return null;
+      const j = await res.json();
+      return j && j.state ? j.state : null;
+    } catch (e) {
+      return null;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  return {
+    status: () => (enabled ? lastStatus : "off"),
+    queuePush(state) {
+      if (!enabled) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => { push(state); }, 400);
+    },
+    pushNow: push,
+    pull,
+    async open(merge) {
+      const remote = await pull();
+      if (!remote) return load();
+      const local = load();
+      const next = merge(local, remote);
+      if (next !== local) save(next);
+      lastStatus = "synced";
+      return next;
+    }
+  };
+}
+
+export function defaultRelayUrl() {
+  const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("relay") : null;
+  if (q) return q.endsWith("/") ? q : q + "/";
+  if (typeof location !== "undefined") {
+    const host = location.hostname;
+    if (host === "localhost" || host === "127.0.0.1") {
+      return location.origin + "/";
+    }
+  }
+  // Live hook, once Len says yes to a deploy. Until then the draft is unused.
+  return "https://rep-relay.pages.dev/";
+}

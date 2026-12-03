@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="What's Next">
+<meta name="theme-color" content="#0b0b12">
+<meta name="description" content="Track the shows you're watching, the ones you want to watch, and ideas for what to watch next.">
+<title>What's Next</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>WHAT'S NEXT</h1>
+      <div class="sub" id="subtitle">Your shows</div>
+    </div>
+    <div class="hright">
+      <button class="gear" id="gear" aria-label="Settings and import">⚙︎</button>
+    </div>
+  </header>
+  <div class="banner hidden" id="statusbanner"></div>
+  <div class="tabs" role="tablist">
+    <button class="tab on" data-v="watching" type="button">Watching</button>
+    <button class="tab" data-v="want" type="button">Want<span class="extra"> to Watch</span></button>
+    <button class="tab" data-v="finished" type="button">Finished</button>
+    <button class="tab" data-v="ideas" type="button">Ideas</button>
+  </div>
+  <div class="pills hidden" id="servicepills"></div>
+  <main id="main"></main>
+  <p class="foot">© 2026 SilberWerks</p>
+  <p class="credit">This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.<br>
+  Where-to-watch data from <a href="https://www.justwatch.com" target="_blank" rel="noopener">JustWatch</a>.</p>
+  <div class="sync" id="syncstat"></div>
+</div>
+
+<div class="bar">
+  <div class="barinner">
+    <button class="act" id="aImport" type="button">Import Netflix</button>
+    <button class="act primary" id="aSearch" type="button">Search shows</button>
+  </div>
+</div>
+
+<div class="sheet" id="searchsheet">
+  <div class="panel">
+    <h2>Search shows</h2>
+    <div class="sub">Find a show and add it to a list.</div>
+    <div class="searchrow">
+      <input class="tin" id="q" type="search" placeholder="Show name" autocomplete="off" enterkeyhint="search">
+      <button type="button" id="qgo">Search</button>
+    </div>
+    <div id="searchmsg" class="sub"></div>
+    <div id="searchlist"></div>
+    <button class="ghost" id="searchclose" type="button">Close</button>
+  </div>
+</div>
+
+<div class="sheet" id="detailsheet">
+  <div class="panel" id="detailpanel"></div>
+</div>
+
+<div class="sheet" id="importsheet">
+  <div class="panel" id="importpanel">
+    <h2>Import Netflix</h2>
+    <div class="sub">On netflix.com, open Account, then your profile, then Viewing activity, and tap Download all. Pick that spreadsheet here. Nothing is sent to Netflix.</div>
+    <input class="hidden" id="csvfile" type="file" accept=".csv,text/csv,text/plain">
+    <button class="big" id="pickcsv" type="button">Choose the spreadsheet</button>
+    <button class="ghost" id="importclose" type="button">Cancel</button>
+  </div>
+</div>
+
+<div class="sheet" id="reviewsheet">
+  <div class="panel" id="reviewpanel"></div>
+</div>
+
+<div class="sheet" id="settingsheet">
+  <div class="panel">
+    <h2>Settings</h2>
+    <div class="sub" id="setsub">Your list is saved on this device.</div>
+    <button class="big" id="setimport" type="button">Import Netflix history</button>
+    <button class="ghost" id="setdemo" type="button">Load sample list</button>
+    <button class="ghost warnb" id="setreset" type="button">Clear my list</button>
+    <div class="datahead" style="margin-top:18px;padding-top:14px;border-top:1px solid #2a2a3d;font-weight:900">About</div>
+    <p class="credit" style="text-align:left;margin-top:10px">
+      What's Next is a personal TV tracker by SilberWerks. It does not sign in to your streaming accounts.
+      Show information comes from TMDB. Where you can watch a title in the US comes from JustWatch, shown through TMDB.
+    </p>
+    <p class="credit" style="text-align:left">This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</p>
+    <p class="foot" style="margin-top:12px">© 2026 SilberWerks</p>
+    <button class="ghost" id="setclose" type="button">Close</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

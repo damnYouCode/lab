@@ -103,3 +103,11 @@ h1{font-size:30px;font-weight:900;margin:0;letter-spacing:-.5px;background:linea
 .typepills,.genrepills{flex-wrap:wrap;margin:0 0 8px;padding-bottom:0}
 .typepills .pill,.genrepills .pill{padding:7px 12px}
 .mediabag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;border:1px solid #2a2a3d;color:var(--dim);font-size:10px;font-weight:800;letter-spacing:.3px;vertical-align:middle}
+
+.backupbox .datahead{font-weight:900}
+.backupcode{font-family:ui-monospace,Menlo,monospace;font-size:14px;line-height:1.5;word-break:break-all;background:#15151f;border:1px solid #2a2a3d;border-radius:12px;padding:10px 12px;margin:8px 0;user-select:all;-webkit-user-select:all}
+.restorerow{display:flex;gap:8px;align-items:center;margin-top:6px}
+.restorerow .listq{flex:1;min-width:0;font-size:16px}
+
+.updatebanner{position:sticky;top:0;z-index:50;display:block;width:100%;border:0;padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top));background:#ffb020;color:#14141c;font-weight:900;font-size:16px;text-align:center}
+.updatebanner.hidden{display:none}

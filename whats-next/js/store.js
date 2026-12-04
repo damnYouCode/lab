@@ -429,3 +429,56 @@ export function shouldPushState(local, remote) {
   if (remote == null) return false;
   return !((remote.shows) || []).length;
 }
+
+
+/* ---------- Backup copy (small) and backup code ---------- */
+
+const SYNC_FIELDS = ["id", "tmdbId", "media", "isMovie", "name", "year", "poster", "posterColor", "genres", "genreIds",
+  "runtime", "status", "progress", "watched", "service", "source", "estimated", "addedAt", "updatedAt", "ended",
+  "tmdbStatus", "seasonCount", "episodeCount"];
+
+/** What goes to the backup: the list, progress, and enough season counts to work out what's next.
+ * Overviews, providers, and episode lists are fetched again from TMDB, so they stay off the backup. */
+export function slimForSync(state) {
+  const shows = ((state && state.shows) || []).map(s => {
+    const o = {};
+    for (const k of SYNC_FIELDS) if (s[k] !== undefined && s[k] !== null && s[k] !== "") o[k] = s[k];
+    if (Array.isArray(s.seasons) && s.seasons.length) {
+      o.seasons = s.seasons.filter(Boolean).map(z => ({
+        season_number: z.season_number,
+        episode_count: z.episode_count || (Array.isArray(z.episodes) ? z.episodes.length : 0)
+      }));
+    }
+    return o;
+  });
+  return {
+    version: 1,
+    updatedAt: (state && state.updatedAt) || new Date().toISOString(),
+    shows,
+    tombstones: ((state && state.tombstones) || []).slice()
+  };
+}
+
+/** A code that reconnects a new install to this device's backup: device id + backup key. */
+export function makeBackupCode(device, key) {
+  if (!DEVICE_RE.test(device || "") || !SYNC_KEY_RE.test(key || "")) return "";
+  const hex = device + key;
+  return "WN-" + hex.match(/.{1,8}/g).join("-").toUpperCase();
+}
+
+export function parseBackupCode(code) {
+  const hex = String(code || "").replace(/^\s*WN/i, "").replace(/[^0-9a-f]/gi, "").toLowerCase();
+  if (hex.length !== 96) return null;
+  const device = hex.slice(0, 32);
+  const key = hex.slice(32);
+  if (!DEVICE_RE.test(device) || !SYNC_KEY_RE.test(key)) return null;
+  return { device, key };
+}
+
+/** Point this browser at an existing backup (after a restore). */
+export function adoptBackupIds(device, key, storage = globalThis.localStorage) {
+  storage.setItem(DEVICE_KEY, device);
+  storage.setItem(SYNC_KEY, key);
+}
+
+export const RESCUE_KEY = "whatsnext.v1.rescue";

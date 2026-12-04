@@ -1,8 +1,18 @@
-const CACHE = "whatsnext-v8";
+const CACHE = "whatsnext-v9";
 const SHELL = ["./","index.html","styles.css","js/app.js","js/store.js","js/progress.js","js/providers.js","js/csv.js","js/ideas.js","js/catalog.js","js/filters.js","js/sync.js","js/mock-data.js","manifest.webmanifest","icons/icon-180.png","icons/icon-512.png"];
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // Fetch fresh copies (not the browser's HTTP cache) so a new version never
+  // mixes old and new files. Wait for the page to say "refresh" before taking over.
+  event.waitUntil(caches.open(CACHE)
+    .then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" }))))
+    // Older versions had no update bar, so the first move to this version
+    // takes over right away the way they used to. Later updates wait for a tap.
+    .then(() => caches.keys())
+    .then(keys => { if (keys.some(k => /^whatsnext-v[1-8]$/.test(k))) return self.skipWaiting(); }));
+});
+self.addEventListener("message", event => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 self.addEventListener("activate", event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

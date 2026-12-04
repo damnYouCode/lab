@@ -4,7 +4,8 @@ import { demoState } from "./mock-data.js";
 import {
   STORAGE_KEY, emptyState, loadState, readStore, writeStore, deviceId,
   listShows, getShow, upsertShow, removeShow, clearShows, setStatus, markWatchedNext, mergeStates, syncKey,
-  mediaType, tmdbNumericId
+  mediaType, tmdbNumericId,
+  makeBackupCode, parseBackupCode, adoptBackupIds, RESCUE_KEY
 } from "./store.js";
 import { parseNetflixCsv, guessFromRows, parseTitle, normalizeName, statusForImport } from "./csv.js";
 import { ideasForService } from "./ideas.js";
@@ -123,7 +124,22 @@ function render() {
     renderList(main, view);
   }
 
-  $("syncstat").textContent = "Saved on this device.";
+  updateSyncLine();
+}
+
+function updateSyncLine() {
+  const el = $("syncstat");
+  if (!el) return;
+  const info = sync ? sync.info() : { status: "local" };
+  const count = (state.shows || []).length;
+  let msg = "Saved on this device.";
+  if (info.status === "synced" && info.at) {
+    const when = new Date(info.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    msg = count ? `Saved on this device and backed up (${when}).` : "Saved on this device.";
+  } else if (count && (info.status === "queued" || info.status === "error")) {
+    msg = "Saved on this device. Backup hasn't gone through yet — it will try again.";
+  }
+  el.textContent = msg;
 }
 
 function hideListFilters() {
@@ -582,6 +598,7 @@ function needsTmdbHydrate(show) {
   if (!idOk) return true;
   if (!(show.poster || show.poster_path)) return true;
   if (show.genreIds == null) return true;
+  if (!Array.isArray(show.providers)) return true;
   if (isMov) return false;
   if (!(show.seasons && show.seasons.length)) return true;
   if (show.tmdbStatus == null && show.ended == null) return true;
@@ -851,9 +868,11 @@ function wire() {
       : config.hasKey
         ? "Your list is saved on this device. Live search is on."
         : "Your list is saved on this device. Show search is coming online soon.";
+    renderBackupBox();
     show("settingsheet");
   };
   $("setclose").onclick = () => hide("settingsheet");
+  $("checkupdates").onclick = checkForUpdates;
   $("setimport").onclick = () => { hide("settingsheet"); show("importsheet"); };
   $("setdemo").onclick = async () => {
     state = loadState(demoState());
@@ -871,9 +890,137 @@ function wire() {
     render();
     toast("List cleared");
   };
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  setupUpdates();
+}
+
+let swReg = null;
+let reloading = false;
+
+function showUpdateBanner(worker) {
+  const ban = $("updatebanner");
+  if (!ban || !worker) return;
+  ban.classList.remove("hidden");
+  ban.onclick = () => {
+    ban.textContent = "Updating…";
+    worker.postMessage({ type: "SKIP_WAITING" });
+  };
+}
+
+function watchInstalling(worker) {
+  if (!worker) return;
+  worker.addEventListener("statechange", () => {
+    // "installed" with an existing controller means a new version is waiting.
+    if (worker.state === "installed" && navigator.serviceWorker.controller) showUpdateBanner(worker);
+  });
+}
+
+function setupUpdates() {
+  if (!("serviceWorker" in navigator)) return;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (reloading) return;
+    reloading = true;
+    // Your list lives in this app's storage; reloading keeps it.
+    location.reload();
+  });
+  navigator.serviceWorker.register("./sw.js").then(reg => {
+    swReg = reg;
+    if (reg.waiting && navigator.serviceWorker.controller) showUpdateBanner(reg.waiting);
+    reg.addEventListener("updatefound", () => watchInstalling(reg.installing));
+    // Check again when the app comes back to the front.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") reg.update().catch(() => {});
+    });
+  }).catch(() => {});
+}
+
+async function checkForUpdates() {
+  const btn = $("checkupdates");
+  const msg = $("updatemsg");
+  if (!("serviceWorker" in navigator) || !swReg) { if (msg) msg.textContent = "Updates can't be checked in this browser."; return; }
+  if (btn) btn.disabled = true;
+  if (msg) msg.textContent = "Checking…";
+  try {
+    await swReg.update();
+    await new Promise(r => setTimeout(r, 1500));
+    const waiting = swReg.waiting || (swReg.installing && await new Promise(res => {
+      const w = swReg.installing;
+      w.addEventListener("statechange", () => { if (w.state === "installed" || w.state === "redundant") res(swReg.waiting); });
+      setTimeout(() => res(swReg.waiting), 8000);
+    }));
+    if (waiting) {
+      showUpdateBanner(waiting);
+      if (msg) msg.textContent = "An update is ready. Tap the yellow bar at the top to refresh — your lists stay put.";
+    } else if (msg) {
+      msg.textContent = "You're on the latest version.";
+    }
+  } catch (e) {
+    if (msg) msg.textContent = "Couldn't check right now. Try again in a minute.";
+  } finally {
+    if (btn) btn.disabled = false;
   }
+}
+
+function renderBackupBox() {
+  const box = $("backupbox");
+  if (!box) return;
+  const code = makeBackupCode(deviceId(), syncKey());
+  box.innerHTML = `
+    <div class="datahead">Backup code</div>
+    <p class="credit" style="text-align:left;margin-top:6px">Your list is kept in this app on this phone, with a backup copy online. <b>Deleting the Home Screen icon erases the copy in that app.</b> Save this code somewhere safe, like Notes. On a new install, enter it here to get your list back.</p>
+    <div class="backupcode" id="backupcode" hidden>${esc(code)}</div>
+    <div class="rowbtns">
+      <button class="mini" id="showcode" type="button">Show code</button>
+      <button class="mini" id="copycode" type="button">Copy code</button>
+    </div>
+    <label class="credit" for="restorecode" style="display:block;text-align:left;margin-top:12px">Have a code from another install?</label>
+    <div class="restorerow">
+      <input class="listq" id="restorecode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="WN-…">
+      <button class="mini" id="restorego" type="button">Restore</button>
+    </div>
+    <div class="credit" id="restoremsg" style="text-align:left"></div>`;
+  $("showcode").onclick = () => {
+    const el = $("backupcode");
+    el.hidden = !el.hidden;
+    $("showcode").textContent = el.hidden ? "Show code" : "Hide code";
+  };
+  $("copycode").onclick = async () => {
+    try { await navigator.clipboard.writeText(code); toast("Backup code copied"); }
+    catch (e) { $("backupcode").hidden = false; toast("Select the code and copy it"); }
+  };
+  $("restorego").onclick = () => restoreFromCode($("restorecode").value);
+}
+
+async function restoreFromCode(text) {
+  const msg = $("restoremsg");
+  const parsed = parseBackupCode(text);
+  if (!parsed) { if (msg) msg.textContent = "That code doesn't look right. It starts with WN- and has 12 groups."; return false; }
+  if (msg) msg.textContent = "Looking for that backup…";
+  const relay = defaultRelayUrl();
+  const probe = createSync({ relayUrl: relay, device: parsed.device, syncKey: parsed.key, load: () => state, save: () => {}, enabled: true });
+  const remote = await probe.pull();
+  if (!remote || !Array.isArray(remote.shows)) {
+    if (msg) msg.textContent = "No backup was found for that code. Nothing was changed.";
+    return false;
+  }
+  const before = (state.shows || []).length;
+  const merged = mergeStates(state, remote);
+  adoptBackupIds(parsed.device, parsed.key);
+  sync = createSync({
+    relayUrl: relay,
+    device: parsed.device,
+    syncKey: parsed.key,
+    load: () => state,
+    save: s => { state = writeStore(s); },
+    enabled: true,
+    onStatus: () => updateSyncLine()
+  });
+  state = writeStore(merged);
+  sync.queuePush(state);
+  const added = (state.shows || []).length - before;
+  if (msg) msg.textContent = `Restored. ${state.shows.length} title${state.shows.length === 1 ? "" : "s"} on your lists${added > 0 ? ` (${added} brought back)` : ""}.`;
+  render();
+  hydrateListed().catch(() => {});
+  return true;
 }
 
 function updateStatusBanner() {
@@ -929,7 +1076,8 @@ async function boot() {
     syncKey: syncKey(),
     load: () => state,
     save: s => { state = writeStore(s); },
-    enabled: true
+    enabled: true,
+    onStatus: () => updateSyncLine()
   });
 
   let rawStored = null;
@@ -939,7 +1087,18 @@ async function boot() {
   // a failed sync still stays clean and the next push can tidy the backup.
   const rawCount = rawStored && Array.isArray(rawStored.shows) ? rawStored.shows.length : 0;
   const rawStones = rawStored && Array.isArray(rawStored.tombstones) ? rawStored.tombstones.length : 0;
-  if (rawCount > (state.shows || []).length || (state.tombstones || []).length > rawStones) {
+  if (rawCount > (state.shows || []).length) {
+    // Keep the untouched copy before anything shrinks the list, so a bad load
+    // can always be undone. Never overwrite a fuller rescue copy.
+    try {
+      const prev = JSON.parse(localStorage.getItem(RESCUE_KEY) || "null");
+      const prevCount = prev && Array.isArray(prev.shows) ? prev.shows.length : 0;
+      if (rawCount >= prevCount) localStorage.setItem(RESCUE_KEY, JSON.stringify(rawStored));
+    } catch (e) { /* storage full; skip */ }
+  }
+  if (rawCount && !(state.shows || []).length) {
+    // Loading turned a non-empty saved list into nothing: do not write over it.
+  } else if (rawCount > (state.shows || []).length || (state.tombstones || []).length > rawStones) {
     persist();
   }
   if (wantDemo && !(state.shows || []).length) {

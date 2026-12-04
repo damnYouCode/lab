@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<button class="updatebanner hidden" id="updatebanner" type="button">Update available — tap to refresh</button>
 <div class="wrap">
   <header>
     <div>
@@ -95,6 +96,13 @@
     <button class="big" id="setimport" type="button">Import Netflix history</button>
     <button class="ghost" id="setdemo" type="button">Load sample list</button>
     <button class="ghost warnb" id="setreset" type="button">Clear my list</button>
+    <div class="updatebox" style="margin-top:18px;padding-top:14px;border-top:1px solid #2a2a3d">
+      <div class="datahead" style="font-weight:900">Updates</div>
+      <p class="credit" style="text-align:left;margin-top:6px">Updating never touches your lists. Just don't delete the Home Screen icon to update.</p>
+      <button class="mini" id="checkupdates" type="button">Check for updates</button>
+      <div class="credit" id="updatemsg" style="text-align:left"></div>
+    </div>
+    <div class="backupbox" id="backupbox" style="margin-top:18px;padding-top:14px;border-top:1px solid #2a2a3d"></div>
     <div class="datahead" style="margin-top:18px;padding-top:14px;border-top:1px solid #2a2a3d;font-weight:900">About</div>
     <p class="credit" style="text-align:left;margin-top:10px">
       What's Next is a personal TV tracker by SilberWerks. It does not sign in to your streaming accounts.

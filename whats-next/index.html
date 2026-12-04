@@ -35,6 +35,15 @@
     <button class="tab" data-v="ideas" type="button">Ideas</button>
   </div>
   <div class="pills hidden" id="servicepills"></div>
+  <div class="ideafilters hidden" id="ideafilters">
+    <div class="pills typepills" id="ideatypepills" role="tablist" aria-label="TV or movies"></div>
+    <label class="genrewrap hidden" id="ideagenrewrap" for="ideagenreselect">
+      <span class="genrecap">Genre:</span>
+      <span class="genrelabel" id="ideagenrelabel">All genres</span>
+      <span class="genrecaret" aria-hidden="true">▾</span>
+      <select class="genreselect" id="ideagenreselect" aria-label="Genre"></select>
+    </label>
+  </div>
   <div class="listfilters hidden" id="listfilters">
     <div class="listsearch">
       <input class="listq" id="listq" type="search" placeholder="Search this list" autocomplete="off" enterkeyhint="search" aria-label="Search this list">

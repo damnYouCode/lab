@@ -10,7 +10,7 @@ import {
 import { parseNetflixCsv, guessFromRows, parseTitle, normalizeName, statusForImport } from "./csv.js";
 import { ideasForService } from "./ideas.js";
 import { createCatalog, tmdbImageUrl, mapPool } from "./catalog.js";
-import { filterShows, genresInList, genreCounts, formatRuntime, MERGED_GENRES } from "./filters.js";
+import { filterShows, genresInList, genreCounts, genreIdsForName, formatRuntime, MERGED_GENRES } from "./filters.js";
 import { createSync, defaultRelayUrl } from "./sync.js";
 
 const $ = id => document.getElementById(id);
@@ -29,6 +29,12 @@ let catalog = createCatalog({ mock: false, apiBase: defaultRelayUrl().replace(/\
 let state = emptyState();
 let view = "watching";
 let ideaService = "apple";
+let ideaType = "all";
+let ideaGenre = "";
+const ideaExtra = new Map(); // "service|genre|type" -> extra titles fetched for a thin genre
+const ideaFetching = new Set();
+const IDEA_LIMIT = 24;
+const IDEA_THIN = 6;
 let pendingGuesses = [];
 let openShowId = null;
 let sync = null;
@@ -116,6 +122,7 @@ function render() {
   }
 
   const main = $("main");
+  $("ideafilters").classList.toggle("hidden", view !== "ideas");
   if (view === "ideas") {
     hideListFilters();
     renderIdeas(main);
@@ -236,15 +243,59 @@ function cardHTML(show) {
   </article>`;
 }
 
+/** Every idea for this service, before the TV/Movies and genre picks. */
+function ideaPool() {
+  const base = catalog.mock ? catalog.allMock() : (renderIdeas._live || []);
+  const extra = [];
+  for (const [k, list] of ideaExtra) if (k.startsWith(ideaService + "|")) extra.push(...list);
+  const seen = new Set();
+  const pool = [];
+  for (const s of [...base, ...extra]) {
+    if (seen.has(String(s.id))) continue;
+    seen.add(String(s.id));
+    pool.push(s);
+  }
+  return ideasForService(ideaService, state, pool, 500).map(x => x.show);
+}
+
+function renderIdeaFilters(pool) {
+  const types = $("ideatypepills");
+  if (types) {
+    types.innerHTML = [["all", "All"], ["tv", "TV"], ["movie", "Movies"]].map(([id, label]) =>
+      `<button class="pill${ideaType === id ? " on" : ""}" data-ideatype="${id}" type="button">${esc(label)}</button>`).join("");
+  }
+  // Genres present in the current ideas (after TV/Movies), like the list tabs.
+  const counts = genreCounts(filterShows(pool, { query: "", genres: [], type: ideaType }, genreLists), genreLists);
+  if (ideaGenre && !counts.some(c => c.name === ideaGenre)) counts.unshift({ name: ideaGenre, count: 0 });
+  const wrap = $("ideagenrewrap");
+  const sel = $("ideagenreselect");
+  if (wrap && sel) {
+    wrap.classList.toggle("hidden", !counts.length && !ideaGenre);
+    sel.innerHTML = `<option value="">All genres</option>` +
+      counts.map(c => `<option value="${esc(c.name)}">${esc(c.name)} (${c.count})</option>`).join("");
+    sel.value = ideaGenre;
+    wrap.classList.toggle("on", !!ideaGenre);
+    $("ideagenrelabel").textContent = ideaGenre || "All genres";
+  }
+}
+
 function renderIdeas(main) {
   const svc = SERVICES.find(s => s.id === ideaService);
-  const catalogShows = catalog.mock ? catalog.allMock() : (renderIdeas._live || []);
-  const ideas = ideasForService(ideaService, state, catalogShows, 12);
+  const svcName = svc ? svc.name : "this service";
+  const pool = ideaPool();
+  renderIdeaFilters(pool);
+  const filtered = filterShows(pool, { query: "", genres: ideaGenre ? [ideaGenre] : [], type: ideaType }, genreLists);
+  const ideas = filtered.slice(0, IDEA_LIMIT);
+  if (ideaGenre && filtered.length < IDEA_THIN) fetchMoreIdeas();
+  const fetchKey = ideaService + "|" + ideaGenre + "|" + ideaType;
   if (!ideas.length) {
-    main.innerHTML = `<div class="empty"><b>No ideas on ${esc(svc ? svc.name : "this service")} yet</b>Add a few shows you like, or search and save some titles, and suggestions will show up here.</div>`;
+    const what = ideaType === "movie" ? "movies" : ideaType === "tv" ? "shows" : "ideas";
+    main.innerHTML = (ideaGenre || ideaType !== "all")
+      ? `<div class="empty"><b>${ideaFetching.has(fetchKey) ? "Looking for more…" : `No ${esc(ideaGenre ? ideaGenre + " " : "")}${what} on ${esc(svcName)} right now`}</b>Try another genre, switch TV / Movies, or pick All genres.</div>`
+      : `<div class="empty"><b>No ideas on ${esc(svcName)} yet</b>Add a few shows you like, or search and save some titles, and suggestions will show up here.</div>`;
     return;
   }
-  main.innerHTML = `<div class="grid">${ideas.map(({ show }) => `
+  main.innerHTML = `<div class="grid">${ideas.map(show => `
     <button class="tile" data-open="${esc(show.id)}" type="button">
       <div class="art" style="background:${esc(show.posterColor || "#2a2a3d")}">${posterUrl(show) ? `<img src="${esc(posterUrl(show))}" alt="" referrerpolicy="no-referrer" decoding="async">` : ""}<span class="ph">${esc(monogram(show.name))}</span></div>
       <div class="info">
@@ -253,14 +304,33 @@ function renderIdeas(main) {
         ${logosHTML(show.providers, false)}
       </div>
     </button>`).join("")}</div>
-    <div class="jw">Ideas use shows already on your lists, plus popular titles on ${esc(svc ? svc.name : "this service")}. Data from <a href="https://www.justwatch.com" target="_blank" rel="noopener">JustWatch</a>.</div>`;
+    <div class="jw">Ideas use shows already on your lists, plus popular titles on ${esc(svcName)}. Data from <a href="https://www.justwatch.com" target="_blank" rel="noopener">JustWatch</a>.</div>`;
+}
+
+/** A picked genre left only a few ideas: ask TMDB for more in that genre on this service. */
+async function fetchMoreIdeas() {
+  if (catalog.mock || !ideaGenre) return;
+  const key = ideaService + "|" + ideaGenre + "|" + ideaType;
+  if (ideaExtra.has(key) || ideaFetching.has(key)) return;
+  const genreIds = genreIdsForName(ideaGenre, genreLists);
+  if (!genreIds.length) return;
+  ideaFetching.add(key);
+  try {
+    const more = await catalog.recommendations([], ideaService, { genreIds, type: ideaType, pages: 2, lists: genreLists });
+    ideaExtra.set(key, more);
+  } catch (e) {
+    ideaExtra.set(key, []);
+  } finally {
+    ideaFetching.delete(key);
+    if (view === "ideas") render();
+  }
 }
 
 async function refreshLiveIdeas() {
   if (catalog.mock) return;
   const ids = (state.shows || []).filter(s => s.status === "watching" || s.status === "want").map(s => s.id);
   try {
-    renderIdeas._live = await catalog.recommendations(ids, ideaService);
+    renderIdeas._live = await catalog.recommendations(ids, ideaService, { lists: genreLists });
     if (view === "ideas") render();
   } catch (e) { /* keep last */ }
 }
@@ -839,6 +909,21 @@ function wire() {
       listType = b.dataset.type || "all";
       render();
     });
+  }
+  const ideatypes = $("ideatypepills");
+  if (ideatypes) {
+    ideatypes.addEventListener("click", e => {
+      const b = e.target.closest("[data-ideatype]");
+      if (!b) return;
+      ideaType = b.dataset.ideatype || "all";
+      render();
+    });
+  }
+  const ideagenre = $("ideagenreselect");
+  if (ideagenre) {
+    const pickIdea = () => { ideaGenre = ideagenre.value || ""; render(); };
+    ideagenre.addEventListener("change", pickIdea);
+    ideagenre.addEventListener("input", pickIdea);
   }
   const genreselect = $("genreselect");
   if (genreselect) {

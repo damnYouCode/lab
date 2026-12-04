@@ -119,3 +119,6 @@ h1{font-size:30px;font-weight:900;margin:0;letter-spacing:-.5px;background:linea
 .genrelabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .genrecaret{color:var(--dim)}
 .genreselect{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;-webkit-appearance:none;appearance:none;border:0;cursor:pointer}
+
+.ideafilters{padding:0 0 4px}
+.ideafilters.hidden{display:none}

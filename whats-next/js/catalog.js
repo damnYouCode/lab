@@ -360,24 +360,40 @@ export function createCatalog({ mock, apiBase }) {
       detailsCache.set("tv:" + sid, clone(merged));
       return clone(merged);
     },
-    async recommendations(showIds, serviceId) {
-      if (mock) return MOCK_SHOWS.filter(s => mediaType(s) !== "movie");
+    /** Popular shows and movies on one service. Optional genre ids (TMDB, either list) narrow it. */
+    async recommendations(showIds, serviceId, opts = {}) {
+      if (mock) return MOCK_SHOWS.slice();
       const { SERVICES } = await import("./providers.js");
       const svc = SERVICES.find(s => s.id === serviceId);
       if (!svc) return [];
-      const discovered = await tmdb("/discover/tv", {
+      const params = {
         watch_region: "US",
         with_watch_providers: String(svc.tmdb),
         with_watch_monetization_types: "flatrate",
         sort_by: "popularity.desc",
         language: "en-US"
-      });
+      };
+      if (opts.genreIds && opts.genreIds.length) params.with_genres = opts.genreIds.join("|");
+      const pages = opts.pages || 1;
+      const want = opts.type || "all";
+      const jobs = [];
+      for (let page = 1; page <= pages; page++) {
+        if (want !== "movie") jobs.push(tmdb("/discover/tv", { ...params, page: String(page) }).then(d => (d.results || []).map(fromTmdbTv)).catch(() => []));
+        if (want !== "tv") jobs.push(tmdb("/discover/movie", { ...params, page: String(page) }).then(d => (d.results || []).map(fromTmdbMovie)).catch(() => []));
+      }
       const badge = normalizeProviders([{ provider_id: svc.tmdb, provider_name: svc.name }]);
-      return (discovered.results || []).map(r => {
-        const s = fromTmdbTv(r);
-        s.providers = badge;
-        return s;
-      });
+      const seen = new Set();
+      const out = [];
+      for (const list of await Promise.all(jobs)) {
+        for (const s of list) {
+          if (seen.has(String(s.id))) continue;
+          seen.add(String(s.id));
+          s.providers = badge;
+          if (!s.genres.length && s.genreIds.length && opts.lists) s.genres = s.genreIds.map(id => opts.lists.byId.get(id)).filter(Boolean);
+          out.push(s);
+        }
+      }
+      return out;
     },
     allMock() {
       return MOCK_SHOWS.slice();

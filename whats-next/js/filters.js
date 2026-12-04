@@ -167,3 +167,9 @@ export function genreCounts(shows, lists = MERGED_GENRES) {
   }
   return [...counts.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/** TMDB genre ids (TV and movie lists) for one merged genre name. */
+export function genreIdsForName(name, lists = MERGED_GENRES) {
+  const hit = resolveGenreFromName(name, lists);
+  return hit ? hit.ids.slice() : [];
+}

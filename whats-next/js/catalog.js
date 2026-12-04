@@ -1,6 +1,8 @@
 import { MOCK_SHOWS, MOCK_BY_ID, mockSearch } from "./mock-data.js";
 import { normalizeProviders } from "./providers.js";
 import { normalizeName } from "./csv.js";
+import { mediaType, tmdbNumericId } from "./store.js";
+import { mergeGenreLists, TMDB_TV_GENRES, TMDB_MOVIE_GENRES } from "./filters.js";
 
 export function tmdbImageUrl(path, size = "w185") {
   const p = String(path || "").trim();
@@ -12,7 +14,7 @@ export function tmdbImageUrl(path, size = "w185") {
 
 function endedFromTmdb(info) {
   const s = String((info && info.status) || "");
-  return /^(ended|canceled|cancelled)$/i.test(s);
+  return /^(ended|canceled|cancelled|released)$/i.test(s);
 }
 
 function clone(obj) {
@@ -22,6 +24,11 @@ function clone(obj) {
 function hasSeasonEpisodes(show, n) {
   const s = (show && show.seasons || []).find(x => x.season_number === n);
   return !!(s && Array.isArray(s.episodes) && s.episodes.length);
+}
+
+function movieId(tmdbId) {
+  const n = tmdbNumericId(tmdbId) || String(tmdbId);
+  return "movie:" + n;
 }
 
 /**
@@ -66,6 +73,7 @@ export function createCatalog({ mock, apiBase }) {
   const searchCache = new Map();
   const titleCache = new Map();
   const detailsCache = new Map();
+  let genreCache = null;
 
   async function tmdb(path, params = {}) {
     const usp = new URLSearchParams(params);
@@ -80,16 +88,28 @@ export function createCatalog({ mock, apiBase }) {
     throw new Error("Show lookup failed");
   }
 
-  function fromTmdbListItem(r) {
+  function genreFields(r) {
+    const fromObjs = (r.genres || []).filter(g => g && (g.id != null || g.name));
+    const ids = (r.genre_ids || fromObjs.map(g => g.id)).map(Number).filter(n => n);
+    const names = fromObjs.map(g => g.name).filter(Boolean);
+    if (!names.length && r.genre_names) names.push(...r.genre_names.filter(Boolean));
+    return { genreIds: ids, genres: names };
+  }
+
+  function fromTmdbTv(r) {
+    const g = genreFields(r);
     return {
       media: "tv",
+      isMovie: false,
       id: r.id,
+      tmdbId: r.id,
       name: r.name,
       year: (r.first_air_date || "").slice(0, 4) || "",
       overview: r.overview || "",
       poster: r.poster_path || r.poster || null,
       posterColor: "#2a2a3d",
-      genres: (r.genre_names || (r.genres || []).map(g => g.name)).filter(Boolean),
+      genreIds: g.genreIds,
+      genres: g.genres,
       popularity: r.popularity || 0,
       providers: normalizeProviders(r.providers || []),
       seasons: r.seasons || [],
@@ -98,6 +118,32 @@ export function createCatalog({ mock, apiBase }) {
       tmdbStatus: r.status || "",
       inProduction: !!r.in_production,
       ended: endedFromTmdb(r)
+    };
+  }
+
+  function fromTmdbMovie(r) {
+    const g = genreFields(r);
+    const tid = r.id;
+    return {
+      media: "movie",
+      isMovie: true,
+      id: movieId(tid),
+      tmdbId: tid,
+      name: r.title || r.name,
+      year: (r.release_date || "").slice(0, 4) || "",
+      runtime: r.runtime || 0,
+      overview: r.overview || "",
+      poster: r.poster_path || r.poster || null,
+      posterColor: "#2a2a3d",
+      genreIds: g.genreIds,
+      genres: g.genres,
+      popularity: r.popularity || 0,
+      providers: normalizeProviders(r.providers || []),
+      seasons: [],
+      seasonCount: 0,
+      episodeCount: 0,
+      tmdbStatus: r.status || "Released",
+      ended: true
     };
   }
 
@@ -121,78 +167,167 @@ export function createCatalog({ mock, apiBase }) {
       ...next,
       seasons,
       providers: (next.providers && next.providers.length) ? next.providers : prev.providers,
-      poster: next.poster || prev.poster
+      poster: next.poster || prev.poster,
+      genreIds: (next.genreIds && next.genreIds.length) ? next.genreIds : prev.genreIds,
+      genres: (next.genres && next.genres.length) ? next.genres : prev.genres,
+      runtime: next.runtime || prev.runtime
     };
   }
 
-  function detailsSatisfied(cached, wantSeasons) {
-    if (!cached || !(cached.seasons && cached.seasons.length)) return false;
+  function detailsSatisfied(cached, wantSeasons, media) {
+    if (!cached) return false;
+    if (media === "movie") return !!(cached.genreIds || cached.genres);
+    if (!(cached.seasons && cached.seasons.length)) return false;
     return wantSeasons.every(n => hasSeasonEpisodes(cached, n));
+  }
+
+  function pickHit(hits, q) {
+    if (!hits || !hits.length) return null;
+    const key = normalizeName(q);
+    const exact = hits.find(s => normalizeName(s.name) === key);
+    const starts = hits.find(s => normalizeName(s.name).startsWith(key) || key.startsWith(normalizeName(s.name)));
+    return exact || starts || hits[0];
+  }
+
+  function scoreHit(hit, q) {
+    if (!hit) return 0;
+    const key = normalizeName(q);
+    const n = normalizeName(hit.name);
+    if (n === key) return 100;
+    if (n.startsWith(key) || key.startsWith(n)) return 80;
+    if (n.includes(key) || key.includes(n)) return 60;
+    return 0;
+  }
+
+  async function searchMedia(query, media, skipProviders) {
+    const path = media === "movie" ? "/search/movie" : "/search/tv";
+    const data = await tmdb(path, { query, language: "en-US" });
+    const results = (data.results || []).slice(0, 12).map(r => media === "movie" ? fromTmdbMovie(r) : fromTmdbTv(r));
+    if (!skipProviders) {
+      await Promise.all(results.slice(0, 6).map(async s => {
+        try {
+          const wp = await tmdb(`/${media === "movie" ? "movie" : "tv"}/${s.tmdbId || tmdbNumericId(s.id)}/watch/providers`);
+          s.providers = normalizeProviders(flattenProviders(wp));
+        } catch { /* leave empty badges */ }
+      }));
+    }
+    return results;
   }
 
   return {
     mock: !!mock,
+    async genreList() {
+      if (genreCache) return genreCache;
+      if (mock) {
+        genreCache = mergeGenreLists();
+        return genreCache;
+      }
+      try {
+        const [tv, movie] = await Promise.all([
+          tmdb("/genre/tv/list", { language: "en-US" }),
+          tmdb("/genre/movie/list", { language: "en-US" })
+        ]);
+        genreCache = mergeGenreLists(tv.genres || TMDB_TV_GENRES, movie.genres || TMDB_MOVIE_GENRES);
+      } catch {
+        genreCache = mergeGenreLists();
+      }
+      return genreCache;
+    },
     async search(query, opts = {}) {
       const q = String(query || "").trim();
       if (!q) return [];
-      if (mock) return mockSearch(q);
-      const key = normalizeName(q);
-      if (searchCache.has(key) && opts.skipProviders) return clone(searchCache.get(key));
-      const data = await tmdb("/search/tv", { query: q, language: "en-US" });
-      const results = (data.results || []).slice(0, 12).map(fromTmdbListItem);
-      searchCache.set(key, clone(results));
-      if (!opts.skipProviders) {
-        await Promise.all(results.slice(0, 8).map(async s => {
-          try {
-            const wp = await tmdb(`/tv/${s.id}/watch/providers`);
-            s.providers = normalizeProviders(flattenProviders(wp));
-          } catch { /* leave empty badges */ }
-        }));
-      }
-      return results;
-    },
-    async lookupTitle(name) {
-      const q = String(name || "").trim();
-      if (!q) return null;
-      const key = normalizeName(q);
-      if (titleCache.has(key)) return clone(titleCache.get(key));
+      const media = opts.media || "all";
       if (mock) {
         const hits = mockSearch(q);
-        const exact = hits.find(s => normalizeName(s.name) === key);
+        if (media === "movie") return hits.filter(s => mediaType(s) === "movie");
+        if (media === "tv") return hits.filter(s => mediaType(s) !== "movie");
+        return hits;
+      }
+      const cacheKey = media + ":" + normalizeName(q) + (opts.skipProviders ? ":bare" : "");
+      if (searchCache.has(cacheKey)) return clone(searchCache.get(cacheKey));
+      let results;
+      if (media === "tv" || media === "movie") {
+        results = await searchMedia(q, media, !!opts.skipProviders);
+      } else {
+        const [tv, movies] = await Promise.all([
+          searchMedia(q, "tv", !!opts.skipProviders),
+          searchMedia(q, "movie", !!opts.skipProviders)
+        ]);
+        results = [...tv, ...movies].sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+      }
+      searchCache.set(cacheKey, clone(results));
+      return results;
+    },
+    async lookupTitle(name, opts = {}) {
+      const q = String(name || "").trim();
+      if (!q) return null;
+      const media = opts.media || "tv";
+      const key = media + ":" + normalizeName(q);
+      if (titleCache.has(key)) return clone(titleCache.get(key));
+      if (mock) {
+        const hits = mockSearch(q).filter(s => media === "movie" ? mediaType(s) === "movie" : mediaType(s) !== "movie");
+        const exact = hits.find(s => normalizeName(s.name) === normalizeName(q));
         const hit = exact || hits[0] || null;
         titleCache.set(key, hit);
         return clone(hit);
       }
-      const hits = await this.search(q, { skipProviders: true });
-      if (!hits.length) {
-        titleCache.set(key, null);
-        return null;
-      }
-      const exact = hits.find(s => normalizeName(s.name) === key);
-      const starts = hits.find(s => normalizeName(s.name).startsWith(key) || key.startsWith(normalizeName(s.name)));
-      const hit = exact || starts || hits[0];
-      titleCache.set(key, hit);
+      const hits = await this.search(q, { media, skipProviders: true });
+      const hit = pickHit(hits, q);
+      titleCache.set(key, hit || null);
       return clone(hit);
     },
+    async lookupBoth(name) {
+      const q = String(name || "").trim();
+      if (!q) return { tv: null, movie: null, tvScore: 0, movieScore: 0 };
+      const [tv, movie] = await Promise.all([
+        this.lookupTitle(q, { media: "tv" }),
+        this.lookupTitle(q, { media: "movie" })
+      ]);
+      return {
+        tv,
+        movie,
+        tvScore: scoreHit(tv, q),
+        movieScore: scoreHit(movie, q)
+      };
+    },
     async details(id, opts = {}) {
+      const media = opts.media || (String(id).startsWith("movie:") || opts.isMovie ? "movie" : "tv");
       if (mock) {
-        const s = MOCK_BY_ID[id] || MOCK_BY_ID[Number(id)];
+        const s = MOCK_BY_ID[id] || MOCK_BY_ID[Number(id)] || MOCK_BY_ID["movie:" + tmdbNumericId(id)];
         if (!s) throw new Error("Show not found");
         return s;
       }
-      const sid = String(id);
+      const num = tmdbNumericId(id);
+      if (!num) throw new Error("Show not found");
+      if (media === "movie") {
+        const cacheKey = "movie:" + num;
+        const cached = detailsCache.get(cacheKey);
+        if (detailsSatisfied(cached, [], "movie")) return clone(cached);
+        const info = await tmdb(`/movie/${encodeURIComponent(num)}`, {
+          language: "en-US",
+          append_to_response: "watch/providers"
+        });
+        const show = fromTmdbMovie(info);
+        const wp = info["watch/providers"] || info.watch_providers || null;
+        show.providers = normalizeProviders(flattenProviders(wp));
+        const merged = mergeDetails(cached, show);
+        detailsCache.set(cacheKey, clone(merged));
+        return clone(merged);
+      }
+
+      const sid = String(num);
       const wantSeasons = opts.light
         ? []
         : [...new Set((Array.isArray(opts.seasons) ? opts.seasons : []).map(Number).filter(n => n > 0))];
-      const cached = detailsCache.get(sid);
-      if (detailsSatisfied(cached, wantSeasons)) return clone(cached);
+      const cached = detailsCache.get("tv:" + sid);
+      if (detailsSatisfied(cached, wantSeasons, "tv")) return clone(cached);
 
       const append = ["watch/providers", ...wantSeasons.map(n => "season/" + n)];
       const info = await tmdb(`/tv/${encodeURIComponent(sid)}`, {
         language: "en-US",
         append_to_response: append.join(",")
       });
-      const show = fromTmdbListItem(info);
+      const show = fromTmdbTv(info);
       const wp = info["watch/providers"] || info.watch_providers || null;
       show.providers = normalizeProviders(flattenProviders(wp));
       show.seasons = (info.seasons || [])
@@ -203,7 +338,6 @@ export function createCatalog({ mock, apiBase }) {
           name: s.name,
           episodes: []
         }));
-      show.genres = (info.genres || []).map(g => g.name);
       show.seasonCount = info.number_of_seasons || show.seasons.length;
       show.episodeCount = info.number_of_episodes || 0;
       show.tmdbStatus = info.status || show.tmdbStatus || "";
@@ -223,11 +357,11 @@ export function createCatalog({ mock, apiBase }) {
         }
       }
       const merged = mergeDetails(cached, show);
-      detailsCache.set(sid, clone(merged));
+      detailsCache.set("tv:" + sid, clone(merged));
       return clone(merged);
     },
     async recommendations(showIds, serviceId) {
-      if (mock) return MOCK_SHOWS;
+      if (mock) return MOCK_SHOWS.filter(s => mediaType(s) !== "movie");
       const { SERVICES } = await import("./providers.js");
       const svc = SERVICES.find(s => s.id === serviceId);
       if (!svc) return [];
@@ -240,7 +374,7 @@ export function createCatalog({ mock, apiBase }) {
       });
       const badge = normalizeProviders([{ provider_id: svc.tmdb, provider_name: svc.name }]);
       return (discovered.results || []).map(r => {
-        const s = fromTmdbListItem(r);
+        const s = fromTmdbTv(r);
         s.providers = badge;
         return s;
       });

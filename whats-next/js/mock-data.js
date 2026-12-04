@@ -28,6 +28,29 @@ function tv(p) {
     ended: p.ended === true
   };
 }
+function movie(p) {
+  return {
+    media: "movie",
+    isMovie: true,
+    id: "movie:" + p.id,
+    tmdbId: p.id,
+    name: p.name,
+    year: p.year,
+    runtime: p.runtime || 0,
+    overview: p.overview,
+    poster: null,
+    posterColor: p.color,
+    genres: p.genres,
+    genreIds: p.genreIds || [],
+    popularity: p.popularity ?? 60,
+    providers: normalizeProviders((p.providers || []).map(id => ({ provider_id: id }))),
+    seasons: [],
+    seasonCount: 0,
+    episodeCount: 0,
+    tmdbStatus: "Released",
+    ended: true
+  };
+}
 
 const NETFLIX = 8, APPLE = 350, HULU = 15, PRIME = 9, DISNEY = 337, MAX = 1899, PEACOCK = 386, PARAMOUNT = 531;
 
@@ -226,6 +249,16 @@ export const MOCK_SHOWS = [
     genres: ["Drama", "Crime", "Mystery"], providers: [APPLE],
     overview: "A prosecutor is charged with the murder of a colleague, and the case unravels his family and his office.",
     seasons: [season(1, 8, 2024)]
+  }),
+  movie({
+    id: 823219, name: "Emily the Criminal", year: 2022, color: "#2a2030", popularity: 68, runtime: 97,
+    genres: ["Crime", "Drama", "Thriller"], genreIds: [80, 18, 53], providers: [NETFLIX],
+    overview: "A woman saddled with student debt gets pulled into a credit-card scam."
+  }),
+  movie({
+    id: 550, name: "Fight Club", year: 1999, color: "#3a2020", popularity: 88, runtime: 139,
+    genres: ["Drama"], genreIds: [18], providers: [MAX],
+    overview: "An insomniac office worker and a soap maker start an underground fight club."
   })
 ];
 
@@ -263,6 +296,10 @@ export function demoState() {
       poster: s.poster,
       posterColor: s.posterColor,
       genres: s.genres,
+      genreIds: s.genreIds || [],
+      runtime: s.runtime || 0,
+      media: s.media || "tv",
+      isMovie: !!s.isMovie,
       providers: s.providers,
       seasons: s.seasons,
       seasonCount: s.seasonCount,
@@ -285,7 +322,9 @@ export function demoState() {
       pick(106379, { status: "want", progress: null }),                             // Fallout
       pick(83867, { status: "want", progress: null }),                              // Andor
       pick(97546, { status: "finished", progress: { season: 3, episode: 12 } }),    // Ted Lasso
-      pick(66732, { status: "finished", progress: { season: 4, episode: 9 } })      // Stranger Things
+      pick(66732, { status: "finished", progress: { season: 4, episode: 9 } }),    // Stranger Things
+      pick("movie:823219", { status: "finished", progress: null }),                // Emily the Criminal, watched
+      pick("movie:550", { status: "want", progress: null })                        // Fight Club
     ]
   };
 }

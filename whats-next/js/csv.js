@@ -185,14 +185,22 @@ export function scoreEpisodeName(a, b) {
   return Math.round(ratio * 50);
 }
 
-export function matchShow(name, catalog) {
+function itemIsMovie(s) {
+  return !!(s && (s.isMovie === true || s.media === "movie" || String(s.id || "").startsWith("movie:")));
+}
+
+export function matchShow(name, catalog, opts = {}) {
   const q = normalizeName(name);
   if (!q || !catalog) return null;
-  const exact = catalog.find(s => normalizeName(s.name) === q);
+  const pool = catalog.filter(s => {
+    if (!opts.media) return true;
+    return opts.media === "movie" ? itemIsMovie(s) : !itemIsMovie(s);
+  });
+  const exact = pool.find(s => normalizeName(s.name) === q);
   if (exact) return { show: exact, score: 100 };
-  const starts = catalog.find(s => normalizeName(s.name).startsWith(q) || q.startsWith(normalizeName(s.name)));
+  const starts = pool.find(s => normalizeName(s.name).startsWith(q) || q.startsWith(normalizeName(s.name)));
   if (starts) return { show: starts, score: 80 };
-  const part = catalog.find(s => normalizeName(s.name).includes(q) || q.includes(normalizeName(s.name)));
+  const part = pool.find(s => normalizeName(s.name).includes(q) || q.includes(normalizeName(s.name)));
   if (part) return { show: part, score: 60 };
   return null;
 }
@@ -232,14 +240,15 @@ export function guessFromRows(rows, catalog = []) {
   }
   const guesses = [];
   for (const g of groups.values()) {
-    const matched = matchShow(g.showName, catalog);
-    const catalogShow = matched ? matched.show : null;
+    const tvHit = matchShow(g.showName, catalog, { media: "tv" });
+    const movieHit = matchShow(g.showName, catalog, { media: "movie" });
+    const tvCatalog = tvHit && tvHit.show;
     const enriched = g.rows.map(r => {
       let episode = r.episode;
       let estimated = false;
       let matchScore = episode ? 100 : 0;
-      if (!episode && r.episodeName && catalogShow) {
-        const hit = findEpisodeNumber(catalogShow, r.season, r.episodeName);
+      if (!episode && r.episodeName && tvCatalog) {
+        const hit = findEpisodeNumber(tvCatalog, r.season, r.episodeName);
         if (hit) {
           episode = hit.episode;
           if (!r.season) r = { ...r, season: hit.season };
@@ -280,9 +289,49 @@ export function guessFromRows(rows, catalog = []) {
       const seasonsSeen = enriched.map(r => r.season).filter(Boolean);
       season = seasonsSeen.length ? Math.max(...seasonsSeen) : null;
     }
-    const isMovie = latest.isMovie && !season;
-    if (isMovie) { season = 1; episode = 1; }
-    const progress = season && episode ? { season, episode } : null;
+    const looksMovie = !!(latest.isMovie && !season);
+    let isMovie = false;
+    let ambiguous = false;
+    let catalogShow = null;
+    let matchScore = 0;
+    const tvConf = tvHit && tvHit.score >= 100;
+    const movieConf = movieHit && movieHit.score >= 100;
+    const tvGood = tvHit && tvHit.score >= 80;
+    const movieGood = movieHit && movieHit.score >= 80;
+    if (!looksMovie) {
+      isMovie = false;
+      catalogShow = tvHit ? tvHit.show : null;
+      matchScore = tvHit ? tvHit.score : 0;
+    } else if (movieConf && !tvConf) {
+      isMovie = true;
+      catalogShow = movieHit.show;
+      matchScore = movieHit.score;
+    } else if (tvConf && !movieConf) {
+      isMovie = false;
+      catalogShow = tvHit.show;
+      matchScore = tvHit.score;
+    } else if (movieGood && tvGood) {
+      ambiguous = true;
+      isMovie = true;
+      catalogShow = movieHit.show;
+      matchScore = movieHit.score;
+    } else if (movieConf || movieGood) {
+      isMovie = true;
+      catalogShow = movieHit.show;
+      matchScore = movieHit.score;
+    } else if (tvGood) {
+      isMovie = false;
+      catalogShow = tvHit.show;
+      matchScore = tvHit.score;
+    } else {
+      // No confident TMDB match. Keep it on the review screen with a TV/Movie choice.
+      ambiguous = true;
+      isMovie = true;
+      catalogShow = movieHit ? movieHit.show : null;
+      matchScore = movieHit ? movieHit.score : 0;
+    }
+    if (isMovie) { season = null; episode = null; }
+    const progress = !isMovie && season && episode ? { season, episode } : null;
     const ev = isMovie
       ? { status: "finished", caughtUp: false, finished: true }
       : evaluateProgress(catalogShow || { seasons: [], ended: false }, progress);
@@ -290,18 +339,21 @@ export function guessFromRows(rows, catalog = []) {
       showName: catalogShow ? catalogShow.name : g.showName,
       rawName: g.showName,
       match: catalogShow,
-      matchScore: matched ? matched.score : 0,
-      season: season || null,
-      episode: episode || null,
+      tvMatch: tvHit ? tvHit.show : null,
+      movieMatch: movieHit ? movieHit.show : null,
+      matchScore,
+      season: isMovie ? null : (season || null),
+      episode: isMovie ? null : (episode || null),
       episodeName: latest.episodeName || "",
       date: latest.date,
       dateText: latest.dateText,
       plays: enriched.length,
       status: ev.status,
       caughtUp: !!ev.caughtUp,
-      estimated,
+      estimated: isMovie ? false : estimated,
       included: true,
-      isMovie
+      isMovie,
+      ambiguous
     });
   }
   guesses.sort((a, b) => (b.date ? b.date.getTime() : 0) - (a.date ? a.date.getTime() : 0));

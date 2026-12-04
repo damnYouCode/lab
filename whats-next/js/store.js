@@ -33,28 +33,46 @@ function normalizeTombstones(list) {
   return map;
 }
 
+export function mediaType(show) {
+  if (!show) return "tv";
+  if (show.isMovie === true || show.media === "movie") return "movie";
+  const s = String(show.id || "");
+  if (s.startsWith("movie:")) return "movie";
+  return "tv";
+}
+
+export function tmdbNumericId(id) {
+  const s = String(id == null ? "" : id);
+  const m = s.match(/^(?:tv|movie):(\d+)$/);
+  if (m) return m[1];
+  if (/^\d+$/.test(s)) return s;
+  return null;
+}
+
 export function isTmdbId(id) {
-  return /^\d+$/.test(String(id == null ? "" : id));
+  return tmdbNumericId(id) != null;
 }
 
 export function titleKey(name) {
   return "title:" + normalizeName(name);
 }
 
-/** TMDB id when known, otherwise a normalized title key. */
+/** TMDB id + media type when known, otherwise a normalized title key with media. */
 export function canonicalKey(show) {
   if (!show) return "";
-  if (isTmdbId(show.id)) return "tmdb:" + String(show.id);
-  if (isTmdbId(show.tmdbId)) return "tmdb:" + String(show.tmdbId);
-  return titleKey(show.name);
+  const media = mediaType(show);
+  const num = tmdbNumericId(show.id) || tmdbNumericId(show.tmdbId);
+  if (num) return "tmdb:" + media + ":" + num;
+  return "title:" + media + ":" + normalizeName(show.name);
 }
 
-/** Same title when at least one side is not a TMDB id, or the same TMDB id. */
+/** Same title and media when at least one side is not a TMDB id, or the same TMDB id of the same media. */
 export function sameShow(a, b) {
   if (!a || !b) return false;
-  if (isTmdbId(a.id) && isTmdbId(b.id)) return String(a.id) === String(b.id);
-  if (isTmdbId(a.id) && isTmdbId(b.tmdbId)) return String(a.id) === String(b.tmdbId);
-  if (isTmdbId(b.id) && isTmdbId(a.tmdbId)) return String(b.id) === String(a.tmdbId);
+  if (mediaType(a) !== mediaType(b)) return false;
+  const na = tmdbNumericId(a.id) || tmdbNumericId(a.tmdbId);
+  const nb = tmdbNumericId(b.id) || tmdbNumericId(b.tmdbId);
+  if (na && nb) return na === nb;
   return titleKey(a.name) === titleKey(b.name) && !!titleKey(a.name);
 }
 
@@ -183,14 +201,16 @@ function groupByCanonical(shows) {
   const tmdbByTitle = new Map();
   for (const s of shows) {
     if (!s || !s.name) continue;
-    if (isTmdbId(s.id) || isTmdbId(s.tmdbId)) tmdbByTitle.set(titleKey(s.name), canonicalKey({ ...s, id: isTmdbId(s.id) ? s.id : s.tmdbId }));
+    if (isTmdbId(s.id) || isTmdbId(s.tmdbId)) {
+      tmdbByTitle.set(mediaType(s) + ":" + titleKey(s.name), canonicalKey(s));
+    }
   }
   const groups = new Map();
   for (const s of shows) {
     if (!s || s.id == null || !s.name) continue;
     let key;
     if (isTmdbId(s.id) || isTmdbId(s.tmdbId)) key = canonicalKey(s);
-    else key = tmdbByTitle.get(titleKey(s.name)) || titleKey(s.name);
+    else key = tmdbByTitle.get(mediaType(s) + ":" + titleKey(s.name)) || canonicalKey(s);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(s);
   }

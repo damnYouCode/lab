@@ -1,5 +1,5 @@
-const CACHE = "whatsnext-v6";
-const SHELL = ["./","index.html","styles.css","js/app.js","js/store.js","js/progress.js","js/providers.js","js/csv.js","js/ideas.js","js/catalog.js","js/sync.js","js/mock-data.js","manifest.webmanifest","icons/icon-180.png","icons/icon-512.png"];
+const CACHE = "whatsnext-v7";
+const SHELL = ["./","index.html","styles.css","js/app.js","js/store.js","js/progress.js","js/providers.js","js/csv.js","js/ideas.js","js/catalog.js","js/filters.js","js/sync.js","js/mock-data.js","manifest.webmanifest","icons/icon-180.png","icons/icon-512.png"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

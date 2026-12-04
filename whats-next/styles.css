@@ -93,3 +93,13 @@ h1{font-size:30px;font-weight:900;margin:0;letter-spacing:-.5px;background:linea
 .guess .importpick select{background:var(--card);color:var(--text);border:1px solid #2a2a3d;border-radius:10px;padding:6px 8px;font-size:13px;font-weight:700}
 .estflag{display:inline-block;margin-top:6px;padding:3px 8px;border-radius:999px;background:rgba(255,176,32,.12);border:1px solid rgba(255,176,32,.35);color:var(--warn);font-size:11px;font-weight:800;letter-spacing:.2px}
 .guess .poster{width:52px;min-height:78px;border-radius:10px}
+
+.listfilters{margin:0 0 14px}
+.listsearch{position:relative;margin:0 0 10px}
+.listq{width:100%;padding:12px 44px 12px 14px;border-radius:14px;border:1px solid #2a2a3d;background:var(--card);color:var(--text);font-size:16px;font-weight:700}
+.listq::placeholder{color:var(--dim);font-weight:650}
+.listq::-webkit-search-cancel-button,.listq::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
+.listqclear{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:32px;height:32px;border:0;border-radius:50%;background:#2a2a3d;color:var(--text);font-size:20px;line-height:1;font-weight:700}
+.typepills,.genrepills{flex-wrap:wrap;margin:0 0 8px;padding-bottom:0}
+.typepills .pill,.genrepills .pill{padding:7px 12px}
+.mediabag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;border:1px solid #2a2a3d;color:var(--dim);font-size:10px;font-weight:800;letter-spacing:.3px;vertical-align:middle}

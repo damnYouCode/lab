@@ -34,6 +34,14 @@
     <button class="tab" data-v="ideas" type="button">Ideas</button>
   </div>
   <div class="pills hidden" id="servicepills"></div>
+  <div class="listfilters hidden" id="listfilters">
+    <div class="listsearch">
+      <input class="listq" id="listq" type="search" placeholder="Search this list" autocomplete="off" enterkeyhint="search" aria-label="Search this list">
+      <button class="listqclear hidden" id="listqclear" type="button" aria-label="Clear search">×</button>
+    </div>
+    <div class="pills typepills" id="typepills" role="tablist" aria-label="TV or movies"></div>
+    <div class="pills genrepills" id="genrepills" aria-label="Genres"></div>
+  </div>
   <main id="main"></main>
   <p class="foot">© 2026 SilberWerks</p>
   <p class="credit">This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.<br>
@@ -44,16 +52,16 @@
 <div class="bar">
   <div class="barinner">
     <button class="act" id="aImport" type="button">Import Netflix</button>
-    <button class="act primary" id="aSearch" type="button">Search shows</button>
+    <button class="act primary" id="aSearch" type="button">Add a title</button>
   </div>
 </div>
 
 <div class="sheet" id="searchsheet">
   <div class="panel">
-    <h2>Search shows</h2>
-    <div class="sub">Find a show and add it to a list.</div>
+    <h2>Add a title</h2>
+    <div class="sub">Find a show or movie and add it to a list.</div>
     <div class="searchrow">
-      <input class="tin" id="q" type="search" placeholder="Show name" autocomplete="off" enterkeyhint="search">
+      <input class="tin" id="q" type="search" placeholder="Show or movie name" autocomplete="off" enterkeyhint="search">
       <button type="button" id="qgo">Search</button>
     </div>
     <div id="searchmsg" class="sub"></div>

@@ -158,3 +158,12 @@ export function formatRuntime(minutes) {
   if (h) return h === 1 ? "1 hr" : h + " hr";
   return m + " min";
 }
+
+/** Genres on these titles with how many titles have each, sorted by name. */
+export function genreCounts(shows, lists = MERGED_GENRES) {
+  const counts = new Map();
+  for (const s of shows || []) {
+    for (const name of new Set(genreNamesOf(s, lists))) counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  return [...counts.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name));
+}

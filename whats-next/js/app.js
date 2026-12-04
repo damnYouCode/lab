@@ -10,7 +10,7 @@ import {
 import { parseNetflixCsv, guessFromRows, parseTitle, normalizeName, statusForImport } from "./csv.js";
 import { ideasForService } from "./ideas.js";
 import { createCatalog, tmdbImageUrl, mapPool } from "./catalog.js";
-import { filterShows, genresInList, formatRuntime, MERGED_GENRES } from "./filters.js";
+import { filterShows, genresInList, genreCounts, formatRuntime, MERGED_GENRES } from "./filters.js";
 import { createSync, defaultRelayUrl } from "./sync.js";
 
 const $ = id => document.getElementById(id);
@@ -168,22 +168,20 @@ function renderListFilters() {
     ).join("");
   }
 
-  const allShows = state.shows || [];
-  const chips = genresInList(allShows, genreLists);
-  const row = $("genrepills");
-  if (row) {
-    if (!chips.length) {
-      row.innerHTML = "";
-      row.classList.add("hidden");
-    } else {
-      row.classList.remove("hidden");
-      const allOn = !listGenres.length;
-      row.innerHTML = `<button class="pill${allOn ? " on" : ""}" data-genre="__all__" type="button">All</button>` +
-        chips.map(name => {
-          const on = listGenres.includes(name);
-          return `<button class="pill${on ? " on" : ""}" data-genre="${esc(name)}" type="button">${esc(name)}</button>`;
-        }).join("");
-    }
+  // Genres on the titles in this tab, in a native drop-down (iOS shows its scroll wheel).
+  const tabItems = listShows(state, view);
+  const counts = genreCounts(tabItems, genreLists);
+  const current = listGenres[0] || "";
+  if (current && !counts.some(c => c.name === current)) counts.unshift({ name: current, count: 0 });
+  const wrap = $("genrewrap");
+  const sel = $("genreselect");
+  if (wrap && sel) {
+    wrap.classList.toggle("hidden", !counts.length && !current);
+    sel.innerHTML = `<option value="">All genres</option>` +
+      counts.map(c => `<option value="${esc(c.name)}">${esc(c.name)} (${c.count})</option>`).join("");
+    sel.value = current;
+    wrap.classList.toggle("on", !!current);
+    $("genrelabel").textContent = current || "All genres";
   }
 }
 
@@ -842,17 +840,14 @@ function wire() {
       render();
     });
   }
-  const genrepills = $("genrepills");
-  if (genrepills) {
-    genrepills.addEventListener("click", e => {
-      const b = e.target.closest("[data-genre]");
-      if (!b) return;
-      const g = b.dataset.genre;
-      if (g === "__all__") listGenres = [];
-      else if (listGenres.includes(g)) listGenres = listGenres.filter(x => x !== g);
-      else listGenres = listGenres.concat(g);
+  const genreselect = $("genreselect");
+  if (genreselect) {
+    const pick = () => {
+      listGenres = genreselect.value ? [genreselect.value] : [];
       render();
-    });
+    };
+    genreselect.addEventListener("change", pick);
+    genreselect.addEventListener("input", pick);
   }
   $("aSearch").onclick = () => { show("searchsheet"); setTimeout(() => $("q").focus(), 50); };
   $("searchclose").onclick = () => hide("searchsheet");

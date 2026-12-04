@@ -41,7 +41,12 @@
       <button class="listqclear hidden" id="listqclear" type="button" aria-label="Clear search">×</button>
     </div>
     <div class="pills typepills" id="typepills" role="tablist" aria-label="TV or movies"></div>
-    <div class="pills genrepills" id="genrepills" aria-label="Genres"></div>
+    <label class="genrewrap hidden" id="genrewrap" for="genreselect">
+      <span class="genrecap">Genre:</span>
+      <span class="genrelabel" id="genrelabel">All genres</span>
+      <span class="genrecaret" aria-hidden="true">▾</span>
+      <select class="genreselect" id="genreselect" aria-label="Genre"></select>
+    </label>
   </div>
   <main id="main"></main>
   <p class="foot">© 2026 SilberWerks</p>

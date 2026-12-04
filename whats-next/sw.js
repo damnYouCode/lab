@@ -1,4 +1,4 @@
-const CACHE = "whatsnext-v9";
+const CACHE = "whatsnext-v10";
 const SHELL = ["./","index.html","styles.css","js/app.js","js/store.js","js/progress.js","js/providers.js","js/csv.js","js/ideas.js","js/catalog.js","js/filters.js","js/sync.js","js/mock-data.js","manifest.webmanifest","icons/icon-180.png","icons/icon-512.png"];
 
 self.addEventListener("install", event => {

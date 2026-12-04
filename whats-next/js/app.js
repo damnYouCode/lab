@@ -6,7 +6,7 @@ import {
   listShows, getShow, upsertShow, removeShow, clearShows, setStatus, markWatchedNext, mergeStates, syncKey,
   mediaType, tmdbNumericId
 } from "./store.js";
-import { parseNetflixCsv, guessFromRows, parseTitle, normalizeName } from "./csv.js";
+import { parseNetflixCsv, guessFromRows, parseTitle, normalizeName, statusForImport } from "./csv.js";
 import { ideasForService } from "./ideas.js";
 import { createCatalog, tmdbImageUrl, mapPool } from "./catalog.js";
 import { filterShows, genresInList, formatRuntime, MERGED_GENRES } from "./filters.js";
@@ -377,7 +377,7 @@ function renderReview(guesses) {
   panel.classList.add("review");
   panel.innerHTML = `
     <h2>Review import</h2>
-    <div class="sub">We guessed these shows from your Netflix file. Uncheck anything you don't want, and fix a season or episode if the guess is off, then save.</div>
+    <div class="sub">We guessed these titles from your Netflix file. Movies start as Watched — switch any movie to Want to watch before you save if you have not seen it yet. Uncheck anything you don't want, and fix a season or episode if the guess is off, then save.</div>
     <div class="reviewlist" id="guesslist">${guesses.map((g, i) => guessHTML(g, i)).join("")}</div>
     <div class="reviewacts">
       <button class="big" id="reviewsave" type="button" style="margin-top:0">Save to my lists</button>
@@ -396,6 +396,15 @@ function renderReview(guesses) {
       if (ep) ep.innerHTML = episodeOptions(g.match, g.season, g.episode);
     });
   });
+  const syncIncluded = () => {
+    panel.querySelectorAll("input.sel").forEach(box => {
+      const gg = pendingGuesses[Number(box.dataset.i)];
+      if (gg) gg.included = box.checked;
+    });
+  };
+  panel.querySelectorAll("input.sel").forEach(box => {
+    box.addEventListener("change", syncIncluded);
+  });
   panel.querySelectorAll("select[data-f]").forEach(sel => {
     sel.addEventListener("change", () => {
       const i = Number(sel.dataset.i);
@@ -403,7 +412,12 @@ function renderReview(guesses) {
       if (!g) return;
       if (sel.dataset.f === "season") g.season = Number(sel.value) || null;
       if (sel.dataset.f === "episode") { g.episode = Number(sel.value) || null; g.estimated = false; }
-      if (sel.dataset.f === "status") g.status = sel.value;
+      if (sel.dataset.f === "status") {
+        g.status = sel.value;
+        syncIncluded();
+        renderReview(pendingGuesses);
+        return;
+      }
       if (sel.dataset.f === "media") {
         g.isMovie = sel.value === "movie";
         g.ambiguous = false;
@@ -485,8 +499,7 @@ async function saveImport() {
       try { show = await catalog.details(show.id, { media: g.isMovie || mediaType(show) === "movie" ? "movie" : "tv", seasons: g.season ? [g.season] : undefined }); } catch (e) { /* keep match */ }
     }
     const progress = g.season && g.episode ? { season: g.season, episode: g.episode } : null;
-    const ev = g.isMovie ? { status: "finished" } : evaluateProgress(show, progress);
-    const status = g.status === "finished" ? "finished" : ev.status;
+    const status = statusForImport(g, show);
     state = upsertShow(state, {
       ...show,
       status,

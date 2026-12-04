@@ -359,3 +359,14 @@ export function guessFromRows(rows, catalog = []) {
   guesses.sort((a, b) => (b.date ? b.date.getTime() : 0) - (a.date ? a.date.getTime() : 0));
   return guesses;
 }
+
+/** List status to save from the import review screen. Movies default to Watched. */
+export function statusForImport(g, show) {
+  if (g && (g.isMovie === true || g.media === "movie")) {
+    return g.status === "want" ? "want" : "finished";
+  }
+  const progress = g && g.season && g.episode ? { season: g.season, episode: g.episode } : null;
+  const ev = evaluateProgress((show || (g && g.match) || { seasons: [], ended: false }), progress);
+  return g && g.status === "finished" ? "finished" : ev.status;
+}
+

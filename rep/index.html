@@ -48,8 +48,7 @@ h1{font-size:30px;font-weight:900;margin:0;letter-spacing:-.5px;background:linea
 .reps{width:54px;font-size:11px;color:var(--dim);text-align:center;margin-top:4px}
 .setwrap{display:flex;flex-direction:column;align-items:center;position:relative}
 .wset{display:flex;align-items:center;justify-content:center;gap:3px;margin-top:6px}
-.wset button{width:28px;height:34px;flex:none;border-radius:9px;border:1px solid #34344d;background:var(--card2);color:var(--text);font-size:17px;font-weight:900;padding:0;line-height:1}
-.wset input{width:46px;min-width:0;height:34px;flex:0 1 46px;padding:4px 2px;border-radius:9px;border:1.5px solid #4a4a6e;background:var(--card2);color:var(--text);font-size:14px;font-weight:800;text-align:center}
+.wset input{width:54px;height:34px;padding:5px 2px;border-radius:9px;border:1.5px solid #4a4a6e;background:var(--card2);color:var(--text);font-size:14px;font-weight:800;text-align:center}
 .setrm{position:absolute;top:-7px;right:-5px;width:22px;height:22px;border-radius:50%;border:1.5px solid #4a4a6e;background:#1b1b2a;color:#ffb3c4;font-size:12px;font-weight:900;padding:0;line-height:1;z-index:2}
 .setctl{display:flex;gap:10px;margin-top:10px}
 .setctl button{border:1px dashed #3d3d5c;background:transparent;color:var(--dim);border-radius:999px;padding:7px 14px;font-size:13px;font-weight:800}
@@ -722,14 +721,12 @@ function dayList(where=st.where,day=st.day){
   ...(xtoday[k]||[]).map(e=>({n:e.name,s:e.sets,r:e.scheme,id:k+"x"+e.id,i:99,x:e,pinned:false}))];
 }
 // ---- per-set weights + added sets ----
-// store.sw[id][k] = weight typed/nudged for set k; store.xs[id] = sets added beyond the planned count
+// store.sw[id][k] = weight typed for set k; store.xs[id] = sets added beyond the planned count
 const MAXSET=12;
-const wStep=n=>isLower(n)?10:5; // same increments as the "next time" progression: +10 lb lower body, +5 lb upper body
 const addedOf=(store,id)=>Math.max(0,Math.min(MAXSET,parseInt((store.xs||{})[id])||0));
 const exW=(it,store)=>{const sug=nextW(it.n,it.r);return store.w[it.id]!==undefined?store.w[it.id]:(sug?sug.w:"")};
 // a set's weight: its own if set, else the nearest earlier set's, else the exercise weight (so a new set starts from the previous set)
 function setW(store,id,k,base){const a=(store.sw||{})[id]||[];for(let j=k;j>=0;j--)if(a[j]!==undefined&&a[j]!==null)return a[j];return base}
-const fmtW=v=>{const x=Math.round(v*100)/100;return String(x)};
 // a card bound to a store {sets,w,r,sw,xs}; used for the day list and the after-Finish log view
 function buildCard(it,store,onChange,opts={}){
  const {n,s,r,id,i}=it, done=(store.sets[id]||[]),bw=isBW(n),mins=isMin(r),nw=bw||mins;
@@ -759,18 +756,14 @@ function buildCard(it,store,onChange,opts={}){
   wrap.appendChild(b);wrap.appendChild(ri);
   if(!nw){
    const ws=document.createElement("div");ws.className="wset";
-   const minus=document.createElement("button");minus.type="button";minus.textContent="−";minus.setAttribute("aria-label",`Set ${k+1} weight down ${wStep(n)} lb`);
    const wi2=document.createElement("input");wi2.className="wsin";wi2.inputMode="decimal";wi2.placeholder="lb";wi2.value=setW(store,id,k,base);wi2.setAttribute("aria-label",`Set ${k+1} weight (lb)`);
-   const plus=document.createElement("button");plus.type="button";plus.textContent="+";plus.setAttribute("aria-label",`Set ${k+1} weight up ${wStep(n)} lb`);
    const put=v=>{const a=(store.sw[id]||[]).slice();while(a.length<=k)a.push(undefined);a[k]=v;store.sw[id]=a;wi2.value=v;
     // later sets that were never changed follow this one
     onChange(false)};
-   const nudge=d=>{const cur=parseFloat(setW(store,id,k,base));const v=Math.max(0,(Number.isFinite(cur)?cur:0)+d*wStep(n));put(fmtW(v));onChange(true)};
-   minus.onclick=()=>nudge(-1);plus.onclick=()=>nudge(1);
    wi2.onfocus=()=>setTimeout(()=>wi2.select(),0);
    wi2.oninput=e=>put(e.target.value);
    wi2.onchange=()=>onChange(true);
-   ws.appendChild(minus);ws.appendChild(wi2);ws.appendChild(plus);wrap.appendChild(ws);
+   ws.appendChild(wi2);wrap.appendChild(ws);
   }
   sets.appendChild(wrap);
  }

@@ -205,6 +205,13 @@ summary{color:var(--dim);font-size:13px;font-weight:800}
 .dlist .ln{padding:5px 0;border-top:1px solid #222234;display:flex;gap:8px}
 .dlist .ln span:first-child{flex:1;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hidden{display:none!important}
+.sendbar{display:none;position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 64px);z-index:29;align-items:center;gap:10px;padding:11px 14px;border-radius:14px;font-size:13.5px;font-weight:700;line-height:1.3;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.sendbar.show{display:flex}
+.sendbar.ok{background:#123d2c;color:#8ff0c6;border:1px solid #1f6b4c}
+.sendbar.err{background:#3d1420;color:#ffb3c4;border:1px solid #7a2840}
+.sendbar .msg{flex:1}
+.sendbar button{border:0;border-radius:999px;padding:8px 14px;font-weight:900;font-size:13px;background:#fff;color:#3d1420}
+.sendbar .x{background:transparent;color:inherit;padding:4px 6px;font-size:16px}
 </style>
 </head>
 <body>
@@ -331,6 +338,7 @@ summary{color:var(--dim);font-size:13px;font-weight:800}
 <!-- copy fallback -->
 <div class="sheet" id="copysheet"><div class="panel"><h2 id="copytitle">Copy for Rep</h2><div class="sub">Tap below, then paste it in your chat with Rep.</div><pre id="copytext"></pre><button class="big" id="copygo">📋 Copy for Rep</button><button class="ghost" id="copyresend">↻ Try sending again</button><button class="ghost" id="copyclose">Done</button></div></div>
 
+<div class="sendbar" id="sendbar" role="status" aria-live="polite"></div>
 <div class="toast" id="toast"></div>
 <script>
 "use strict";
@@ -741,22 +749,95 @@ const anySheetOpen=()=>!!document.querySelector(".sheet.show,.scan.show");
 // ---------- sending ----------
 function sendToRep(payload){
  return new Promise(resolve=>{
-  const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),8000);
+  const ctrl=new AbortController();let timedOut=false;const timer=setTimeout(()=>{timedOut=true;ctrl.abort()},8000);
   fetch(RELAY_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),keepalive:true,signal:ctrl.signal})
-   .then(async res=>{let ok=res.ok;if(ok){try{const j=await res.json();if(j&&j.ok===false)ok=false}catch(e){}}resolve(ok)})
-   .catch(()=>resolve(false)).finally(()=>clearTimeout(timer));
+   .then(async res=>{let ok=res.ok;if(ok){try{const j=await res.json();if(j&&j.ok===false)ok=false}catch(e){}}resolve(ok?"ok":"http")})
+   .catch(()=>resolve(timedOut?"timeout":"network")).finally(()=>clearTimeout(timer));
  });
+}
+// ---- saved send queue: a food POST stays in feed.v1.sendq until the relay answers 2xx, so nothing is lost ----
+// Food payloads have no id of their own; each item does (item.id, stable across add/update/delete), and the relay's
+// permanent history keeps one record per item id. The relay forwards every POST on to Rep, so only sends that did NOT
+// get a 2xx are retried. Queued entries are merged per item, so a retry never re-sends an older version of an item.
+const LS_Q="feed.v1.sendq";
+let sendq=load(LS_Q,[]);
+const saveQ=()=>store(LS_Q,sendq);
+let flushing=false,barTimer=null,activeEntry=null;
+function showBar(kind,msg,retry){
+ const b=$("sendbar");clearTimeout(barTimer);
+ b.className="sendbar show "+kind;
+ b.innerHTML='<span class="msg">'+esc(msg)+'</span>'+(retry?'<button type="button" id="sendretry">Retry</button>':"")+'<button type="button" class="x" id="sendbarx" aria-label="Dismiss">\u2715</button>';
+ const r=$("sendretry");if(r)r.onclick=()=>{r.disabled=true;r.textContent="Sending\u2026";flushQueue(true)};
+ $("sendbarx").onclick=()=>b.classList.remove("show");
+ if(kind==="ok")barTimer=setTimeout(()=>b.classList.remove("show"),4000);
+}
+function whyText(r){
+ if(typeof navigator!=="undefined"&&navigator.onLine===false)return "Couldn't send to Rep: this phone looks offline.";
+ if(r==="timeout")return "Couldn't send to Rep: it took too long to answer.";
+ if(r==="network")return "Couldn't send to Rep: no connection to Rep right now.";
+ return "Couldn't send to Rep: Rep's side didn't accept it.";
+}
+function showQueueError(why){
+ const n=sendq.length;if(!n){$("sendbar").classList.remove("show");return}
+ showBar("err",why+" "+(n===1?"It's saved on this phone":"All "+n+" are saved on this phone")+" and will retry when you open Feed again.",true);
+}
+function markSent(payload,ok){
+ if(payload.action==="delete")return;
+ for(const x of payload.items||[]){const live=(days[payload.date]||[]).find(y=>y.id===x.id);if(live)live.sent=ok&&!sendq.some(e=>(e.payload.items||[]).some(y=>y.id===x.id))}
+ saveDays();
+}
+async function flushQueue(manual){
+ if(flushing)return !sendq.length;flushing=true;
+ let sent=0,why=null;
+ try{
+  while(sendq.length){
+   const e=sendq[0];e.tries=(e.tries||0)+1;activeEntry=e;
+   const r=await sendToRep(e.payload);
+   activeEntry=null;
+   if(r==="ok"){sendq=sendq.filter(x=>x!==e);saveQ();sent++;markSent(e.payload,true)}
+   else{e.failed=true;saveQ();markSent(e.payload,false);why=r;break}
+  }
+ }finally{flushing=false;activeEntry=null}
+ render();
+ if(why)showQueueError(whyText(why));
+ else if(sent)showBar("ok",sent===1?"\u2705 Sent to Rep":"\u2705 Sent to Rep ("+sent+" saved sends)");
+ return !why;
+}
+// Queue a payload. For each item in it, that item is removed from older queued sends that haven't gone out yet, because
+// this newer payload carries the item's current state (an "update" is sent as a fresh copy of the item; a delete removes it).
+// The entry being sent right now is left alone. Order between different items is kept.
+function enqueue(payload){
+ const ids=new Set((payload.items||[]).map(x=>x.id));
+ sendq=sendq.map(e=>{
+  if(e===activeEntry)return e;
+  const keep=(e.payload.items||[]).filter(x=>!ids.has(x.id));
+  if(keep.length===(e.payload.items||[]).length)return e;
+  return keep.length?Object.assign({},e,{payload:Object.assign({},e.payload,{items:keep})}):null;
+ }).filter(Boolean);
+ const entry={qid:uid(),payload,at:new Date().toISOString(),tries:0};
+ sendq.push(entry);saveQ();
+ return entry;
 }
 async function sendItems(action,meal,items,date){
  const its=items.slice(0,30);
  const t=its[0]?its[0].time:C.hhmm(new Date());
  const payload=C.buildPayload(action,meal,its,date,t,C.totals(dayItems(date)),targets,DEVICE);
- const ok=await sendToRep(payload);
- if(action!=="delete"){for(const it of its){const live=dayItems(date).find(x=>x.id===it.id);if(live)live.sent=ok}saveDays();render()}
- if(ok)toast("Sent to Rep ✅");
- else{toast("Couldn't send, tap Copy for Rep",3200);if(!anySheetOpen())openCopy("Couldn't reach Rep",payload.summary,()=>sendItems(action,meal,items,date))}
- window.__lastPayload=payload;return ok;
+ window.__lastPayload=payload;
+ const entry=enqueue(payload);
+ if(flushing){while(flushing)await new Promise(r=>setTimeout(r,100))}
+ else await flushQueue(false);
+ return !sendq.includes(entry);
 }
+// items marked "not sent" before this update: queue them once, grouped by day + meal
+(()=>{const K="feed.v1.sendq_seed";if(load(K,false))return;store(K,true);
+ const queued=new Set(sendq.flatMap(e=>(e.payload.items||[]).map(x=>x.id)));
+ for(const d of Object.keys(days)){const byMeal={};for(const it of days[d])if(it.sent===false&&!queued.has(it.id))(byMeal[it.meal]=byMeal[it.meal]||[]).push(it);
+  for(const m of Object.keys(byMeal)){const its=byMeal[m];sendq.push({qid:uid(),payload:C.buildPayload("add",m,its,d,its[0].time||C.hhmm(new Date()),C.totals(days[d]),targets,DEVICE),at:new Date().toISOString(),tries:0,failed:true})}}
+ saveQ()})();
+window.addEventListener("online",()=>{if(sendq.length)flushQueue(false)});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&sendq.length)flushQueue(false)});
+// on open: retry anything that didn't reach Rep last time
+if(sendq.length)setTimeout(()=>flushQueue(false),800);
 
 // ---------- render ----------
 function mealTrackHTML(sel){

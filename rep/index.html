@@ -120,6 +120,14 @@ button{font-family:inherit;cursor:pointer}
 .fig .dbf{stroke:#c9c9d8;stroke-width:1;fill:#8e8ea6}
 .fig .dbf.f{opacity:.55}
 /*END ANIMCSS*/
+.sendbar{display:none;position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 64px);z-index:8;align-items:center;gap:10px;padding:11px 14px;border-radius:14px;font-size:13.5px;font-weight:700;line-height:1.3;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.sendbar.show{display:flex}
+.sendbar.ok{background:#123d2c;color:#8ff0c6;border:1px solid #1f6b4c}
+.sendbar.err{background:#3d1420;color:#ffb3c4;border:1px solid #7a2840}
+.sendbar .msg{flex:1}
+.sendbar button{border:0;border-radius:999px;padding:8px 14px;font-weight:900;font-size:13px;background:#fff;color:#3d1420}
+.sendbar .x{background:transparent;color:inherit;padding:4px 6px;font-size:16px}
+
 
 </style>
 </head>
@@ -149,11 +157,15 @@ button{font-family:inherit;cursor:pointer}
   <button class="finish" id="finish">Finish 💪</button>
 </div>
 <div class="zoom" id="zoom"><div class="zoombox"><h3 id="zoomname"></h3><div id="zoomsvg"></div><button class="ghost" id="zoomclose">Close</button></div></div>
+<div class="sendbar" id="sendbar" role="status" aria-live="polite"></div>
 <div class="toast" id="toast"></div>
 <script>
 const PLAN={
  gym:{
-  A:[["Back Squat",3,"6–8"],["Bench Press",3,"6–8"],["Barbell Row",3,"8–10"],["Romanian Deadlift",2,"10"],["Hanging Leg Raise",3,"10–15"]],
+  A:[["Back Squat",3,"6–8"],["Bench Press",3,"6–8"],["Barbell Row",3,"8–10"],["Romanian Deadlift",2,"10"],["Hanging Leg Raise",3,"10–15"],
+   // added 2026-12-12 (were extras): [name, sets, scheme, per-set rep targets]
+   ["Dumbbell Pullover",3,"15"],["Bicep Curls",3,"10/15/20",[10,15,20]],["Hammer Curls",3,"10/12/12",[10,12,12]],["Bench Dips",3,"30/40/50",[30,40,50]],["Seated Leg Tucks",3,"20"],
+   ["Elliptical",1,"20 min"],["Indoor Walk",1,"~13 min"]],
   B:[["Deadlift",3,"5"],["Overhead Press",3,"6–8"],["Pull-ups",3,"max"],["Walking Lunges",2,"10/leg"],["Dips",2,"8–12"]],
   C:[["Leg Press",3,"10"],["Incline DB Press",3,"8–10"],["Lat Pulldown",3,"10"],["DB Lateral Raise",3,"12–15"],["Cable Crunch / Plank",3,"12 / 45s"]]},
  home:{
@@ -501,6 +513,17 @@ const BD_ENV=FLOOR+'<rect class="eqf" x="3" y="76" width="27" height="5" rx="2"/
 const bdPose=P=>({P,tor:-6,hd:4,legs:[{a:[68,99],fa:-62,k:1},{a:[65.5,99],fa:-62,k:1,f:1}],arms:[{w:[28,76]},{w:[26,76],f:1}]});
 DEMO["Bench Dips"]={env:BD_ENV,poses:[bdPose([34,72.9]),bdPose([35,82.5])]};
 DEMO_ALIAS.unshift([/\b(bench|chair|box|couch|sofa|step) dips?\b|\bdips? (on|off|from) (a |the )?(bench|chair|box|couch|sofa|step)/,"Bench Dips"]);
+// ---- seated leg tucks ----
+//TESTLT
+const LT_ENV=FLOOR+'<rect class="eqf" x="6" y="75.5" width="42" height="5" rx="2"/><line class="eq" x1="13" y1="80.5" x2="13" y2="102"/><line class="eq" x1="40" y1="80.5" x2="40" y2="102"/>';
+const ltPose=(tor,ank,fa)=>({P:[43.5,74.2],tor,hd:5,legs:[{a:ank,fa,k:1},{a:add(ank,[-2.2,0]),fa,k:1,f:1}],arms:[{w:[24,75]},{w:[21.8,75],f:1}]});
+DEMO["Seated Leg Tucks"]={s:.85,env:LT_ENV,dur:3,poses:[
+  ltPose(-14,[85,77.5],-40),
+  ltPose(-19,[64,62],5),
+  ltPose(-26,[52,63],50)]};
+DEMO_ALIAS.unshift([/leg ?tucks?|knee ?tucks?|tuck/,"Seated Leg Tucks"]);
+//END TESTLT
+DEMO_ALIAS.unshift([/elliptical|cross.?trainer/,"Bike Intervals"]);
 //END EXTRAANIM
 function buildPoses(name){
   const d=demoFor(name),s=d.s||1;
@@ -554,6 +577,11 @@ let last=LS("rep_last")||{}, hist=LS("rep_hist")||[];
  for(const [n,v] of Object.entries(S)){const cur=parseFloat(last[n]&&last[n].w);if(!(cur>=v))last[n]=Object.assign({},last[n]||{},{nx:String(v)})}
  SS("rep_last",last);localStorage.setItem(K,new Date().toISOString())})();
 //END PERSONAL SEED
+//DAYA SEED: starting loads for the exercises added to Gym Day A on 2026-12-12 (from that day's session). Only fills a blank.
+(()=>{const S={"Dumbbell Pullover":"40","Bicep Curls":"20","Hammer Curls":"30"};
+ for(const [n,v] of Object.entries(S)){const L=last[n];if(!L||(!(parseFloat(L.w)>0)&&!L.nx))last[n]=Object.assign({},L||{},{nx:v})}
+ SS("rep_last",last)})();
+//END DAYA SEED
 const HIST_MAX=1000; // was 50; the permanent copy lives on the relay (KV), this is the on-phone copy
 const newId=()=>"w"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 if(hist.some(e=>!e.id)){hist.forEach(e=>{if(!e.id)e.id=newId()});SS("rep_hist",hist)}
@@ -603,7 +631,9 @@ let extras=LS("rep_extras")||{}, xtoday=LS("rep_extras_today")||{};
 const QUICK=["Bicep Curls","Hammer Curls","Dumbbell Pullover","Triceps Pushdown","Skull Crushers","Calf Raises","Face Pulls","Leg Curl","Leg Extension","Cable Fly","Shrugs","Ab Wheel","Russian Twist","Farmer Carry","Machine Chest Press","Barbell Front Raise","Around-the-World Barbell Front Raise","Bench Dips"];
 const MAXEX=30;
 // bodyweight-only: no weight box, logged by sets x reps (weight_lb stays null, like an unweighted pull-up). Matched by name, so extras/custom ones count too
-const BW_ONLY=[/^hanging (leg|knee) raises?$/,/^(bench|chair) dips?$/];
+const BW_ONLY=[/^hanging (leg|knee) raises?$/,/^(bench|chair) dips?$/,/^(seated )?leg tucks?$/];
+// time-based cardio: no weight box, the set box holds minutes
+const isMin=r=>/\bmin\b/i.test(String(r||""));
 const normName=n=>String(n||"").toLowerCase().replace(/[-_]/g," ").replace(/\s+/g," ").trim();
 const isBW=n=>BW_ONLY.some(re=>re.test(normName(n)));
 // quick picks that come with a usual weight (fixed 25 lb barbell)
@@ -612,7 +642,7 @@ const QUICK_W={"Barbell Front Raise":"25","Around-the-World Barbell Front Raise"
 const FINISHER={
  home:[["Bike Intervals",6,"30s hard / 60s easy",60],["BOSU Mountain Climbers",3,"30s",30],["Dead Bug",3,"10/side",30],["DB Suitcase Carry",3,"40s/side",30]],
  gym:[["Bike or Rower Intervals",6,"30s hard / 60s easy",60],["Cable Woodchop",3,"12/side",30],["Pallof Press",3,"10/side",30],["Ab Wheel Rollout",3,"8",45]]};
-const isTimed=r=>/^\s*\d+\s*s\b/i.test(String(r||""));
+const isTimed=r=>/^\s*\d+\s*s\b/i.test(String(r||""))||isMin(r);
 // the plan target for one set: top of a range ("10–12" -> 12), a single number ("10/side" -> 10), seconds for timed ("30s" -> 30); "" for "max"
 const repTarget=r=>{const m=String(r||"").match(/(\d+)(?:\s*[–-]\s*(\d+))?/);return m?(m[2]||m[1]):""};
 const repSet=v=>v!=null&&v!==""&&parseFloat(v)>0;
@@ -648,32 +678,56 @@ const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 const schemeTxt=r=>/[a-z]/i.test(r||"")?r:`${r} reps`;
 function saveExtras(){SS("rep_extras",extras);SS("rep_extras_today",xtoday)}
 // one list of everything on the current day: plan items first, then pinned, then today-only extras
+const DUP_ALIAS=[[/^curls?$|^biceps?( curls?)?$/i,"bicep curls"],[/^dumbbell pullovers?$/i,"dumbbell pullover"],[/^hammer curls?$/i,"hammer curls"],[/^(seated )?leg tucks?$/i,"seated leg tucks"],[/^bench dips?$/i,"bench dips"]];
+const dupKey=n=>{const s=normName(n);for(const [re,k] of DUP_ALIAS)if(re.test(s))return k;return s};
+const planNames=(where,day)=>new Set(PLAN[where][day].map(p=>dupKey(p[0])));
+// extras that repeat a plan exercise (e.g. ones added before it became part of the plan)
+function dupExtras(where=st.where,day=st.day){const k=where+day,pn=planNames(where,day);return [...(extras[k]||[]),...(xtoday[k]||[])].filter(e=>pn.has(dupKey(e.name)))}
+function hideDup(k,n){return false}
+// fold those extras' logged sets, reps and weight into the plan card (only boxes the plan card hasn't filled), then drop the extra
+function foldDuplicates(){
+ let changed=false;
+ for(const where of Object.keys(PLAN))for(const day of Object.keys(PLAN[where])){
+  const k=where+day,dups=dupExtras(where,day);if(!dups.length)continue;
+  for(const e of dups){
+   const i=PLAN[where][day].findIndex(p=>dupKey(p[0])===dupKey(e.name)),pid=k+i,xid=k+"x"+e.id;
+   for(const f of ["sets","w","r"]){const src=st[f][xid];if(src===undefined)continue;
+    const dst=st[f][pid];const empty=dst===undefined||dst===""||(Array.isArray(dst)&&!dst.some(v=>v===true||repSet(v)));
+    if(empty)st[f][pid]=src}
+   clearIds(st,[xid]);
+  }
+  const ids=new Set(dups.map(e=>e.id));
+  for(const box of [extras,xtoday])if(box[k]){box[k]=box[k].filter(e=>!ids.has(e.id));if(!box[k].length)delete box[k]}
+  changed=true;
+ }
+ if(changed){saveExtras();save()}
+}
 function dayList(where=st.where,day=st.day){
  const k=where+day;
- return [...PLAN[where][day].map(([n,s,r],i)=>({n,s,r,id:k+i,i,x:null})),
+ return [...PLAN[where][day].map(([n,s,r,tg],i)=>({n,s,r,tg,id:k+i,i,x:null})).filter(it=>!hideDup(k,it.n)),
   ...(extras[k]||[]).map(e=>({n:e.name,s:e.sets,r:e.scheme,id:k+"x"+e.id,i:99,x:e,pinned:true})),
   ...(xtoday[k]||[]).map(e=>({n:e.name,s:e.sets,r:e.scheme,id:k+"x"+e.id,i:99,x:e,pinned:false}))];
 }
 // a card bound to a store {sets,w,r}; used for the day list and the after-Finish log view
 function buildCard(it,store,onChange,opts={}){
- const {n,s,r,id,i}=it, done=(store.sets[id]||[]),bw=isBW(n);
+ const {n,s,r,id,i}=it, done=(store.sets[id]||[]),bw=isBW(n),mins=isMin(r),nw=bw||mins;
  const card=document.createElement("div");card.className="ex"+(done.filter(Boolean).length===s?" done":"");
- const lw=last[n],sug=bw?null:nextW(n,r),wval=store.w[id]!==undefined?store.w[id]:(sug?sug.w:"");
+ const lw=last[n],sug=nw?null:nextW(n,r),wval=store.w[id]!==undefined?store.w[id]:(sug?sug.w:"");
  const badge=it.x?(it.pinned?`<span class="badge pin">📌 Pinned</span>`:it.x.fin?`<span class="badge fin">🔥 Finisher</span>`:`<span class="badge">Extra</span>`):"";
  if(it.x&&it.x.fin)card.classList.add("fin");
- card.innerHTML=`<div class="exh"><div class="who"><button type="button" class="demo" aria-label="How to do ${esc(n)}">${demoSVG(n)}</button><div><div class="name">${esc(n)}${badge}</div><div class="scheme">${s} sets × ${esc(it.x?schemeTxt(r):r+" reps")}</div>${lw?`<div class="last">Last: ${bw?esc(lw.r||"–")+" reps":esc(lw.w||"–")+" lb"+(lw.r?" · "+esc(lw.r):"")}</div>`:""}${sug&&sug.inc>0?`<div class="prog"${store.w[id]!==undefined&&store.w[id]!==sug.w?" hidden":""}>↑ +${esc(sug.inc)} from ${esc(sug.from||"–")}</div>`:""}</div></div>
- <div class="wt">${bw?`<span class="bwtag">Bodyweight</span>`:`<input inputmode="decimal" placeholder="lb" value="${esc(wval)}"><small>lb</small>`}${it.x?`<button type="button" class="xrm" aria-label="Remove ${esc(n)}">✕</button>`:""}</div></div><div class="sets"></div>`;
+ card.innerHTML=`<div class="exh"><div class="who"><button type="button" class="demo" aria-label="How to do ${esc(n)}">${demoSVG(n)}</button><div><div class="name">${esc(n)}${badge}</div><div class="scheme">${mins?`${s>1?s+" × ":""}${esc(r)}`:it.tg?`${s} sets × ${esc(it.tg.join(" / "))} reps`:`${s} sets × ${esc(it.x?schemeTxt(r):/[a-z]/i.test(r)?r:r+" reps")}`}</div>${lw?`<div class="last">Last: ${bw?esc(lw.r||"–")+" reps":esc(lw.w||"–")+" lb"+(lw.r?" · "+esc(lw.r):"")}</div>`:""}${sug&&sug.inc>0?`<div class="prog"${store.w[id]!==undefined&&store.w[id]!==sug.w?" hidden":""}>↑ +${esc(sug.inc)} from ${esc(sug.from||"–")}</div>`:""}</div></div>
+ <div class="wt">${nw?`<span class="bwtag">${mins?"Cardio":"Bodyweight"}</span>`:`<input inputmode="decimal" placeholder="lb" value="${esc(wval)}"><small>lb</small>`}${it.x?`<button type="button" class="xrm" aria-label="Remove ${esc(n)}">✕</button>`:""}</div></div><div class="sets"></div>`;
  const wi=card.querySelector(".wt input");if(wi){wi.oninput=e=>{store.w[id]=e.target.value;const pc=card.querySelector(".prog");if(pc)pc.hidden=!(sug&&e.target.value===sug.w);onChange(false)};wi.onfocus=()=>setTimeout(()=>wi.select(),0)}
  const sets=card.querySelector(".sets");
  for(let k=0;k<s;k++){
   const wrap=document.createElement("div");wrap.className="setwrap";
   const b=document.createElement("button");b.className="set"+(done[k]?" on":"");b.innerHTML=`<b>${k+1}</b>`;
-  const tgt=repTarget(r);
+  const tgt=setTgt(it,k);
   b.onclick=()=>{const a=store.sets[id]||[];a[k]=!a[k];store.sets[id]=a;
    // checking a set with an untouched box records the pre-filled target; unchecking drops it again if it was never changed
    const rr=store.r[id]||[];if(a[k]&&tgt&&!repSet(rr[k])){rr[k]=tgt;store.r[id]=rr}else if(!a[k]&&tgt&&rr[k]===tgt){rr[k]="";store.r[id]=rr}
    onChange(false);if(a[k]){navigator.vibrate&&navigator.vibrate(30);startTimer(it.x&&it.x.rest?it.x.rest:i<2&&opts.where==="gym"?150:90)}onChange(true)};
-  const ri=document.createElement("input");ri.className="repsin";ri.inputMode="numeric";ri.placeholder=isTimed(r)?"sec":"reps";{const v=(store.r[id]||[])[k];ri.value=v!=null&&v!==""?v:tgt}ri.setAttribute("aria-label",`Set ${k+1} ${isTimed(r)?"seconds":"reps"}`);
+  const ri=document.createElement("input");ri.className="repsin";ri.inputMode="numeric";  ri.placeholder=mins?"min":isTimed(r)?"sec":"reps";{const v=(store.r[id]||[])[k];ri.value=v!=null&&v!==""?v:tgt}ri.setAttribute("aria-label",`Set ${k+1} ${mins?"minutes":isTimed(r)?"seconds":"reps"}`);
   ri.onfocus=()=>setTimeout(()=>ri.select(),0);
   ri.oninput=e=>{const a=store.r[id]||[];a[k]=e.target.value;store.r[id]=a;onChange(false)};
   wrap.appendChild(b);wrap.appendChild(ri);sets.appendChild(wrap);
@@ -682,6 +736,8 @@ function buildCard(it,store,onChange,opts={}){
  const rm=card.querySelector(".xrm");if(rm&&opts.onRemove)rm.onclick=()=>opts.onRemove(it);
  return card;
 }
+// the target shown in one set's box: the plan's own number for that set when it has per-set targets, else the scheme target
+const setTgt=(it,k)=>it.tg&&it.tg[k]!=null?String(it.tg[k]):repTarget(it.r);
 function clearIds(store,ids){ids.forEach(id=>{delete store.sets[id];delete store.w[id];delete store.r[id]})}
 function removeExtra(it){
  const k=st.where+st.day,box=it.pinned?extras:xtoday;
@@ -774,36 +830,105 @@ function tick(){const left=Math.max(0,Math.round((tEnd-Date.now())/1000));clock.
 document.querySelectorAll(".tbtn").forEach(b=>b.onclick=()=>startTimer(+b.dataset.t));
 function toast(m){const t=document.getElementById("toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2200)}
 const RELAY_URL="https://rep-relay.pages.dev/";
-function sendToRep(payload,onFail,onOk){
- const ctrl=new AbortController();
- const timer=setTimeout(()=>ctrl.abort(),8000);
- const fail=()=>{toast("Couldn't send, tap Send to Rep");onFail&&onFail()};
- fetch(RELAY_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),keepalive:true,signal:ctrl.signal})
-  .then(async res=>{
-   let ok=res.ok;
-   if(ok){try{const j=await res.json();if(j&&j.ok===false)ok=false}catch(e){}}
-   ok?(toast("Sent to Rep ✅"),onOk&&onOk()):fail();
-  })
-  .catch(fail)
-  .finally(()=>clearTimeout(timer));
+// ---- sending to Rep, with a saved queue so nothing is lost ----
+// rep_sendq = [{key, payload, at, tries, failed}] oldest first. An entry leaves the queue only after the relay answers 2xx.
+// Every payload carries its own id (the workout id, or <workout>-a<n> for a "Log extra"), so a retry re-sends the same id.
+// The relay's permanent history keeps one record per id, but it forwards every POST on to Rep, so only sends that did NOT
+// get a 2xx are ever retried, and an entry is removed as soon as it is answered.
+const QK="rep_sendq";
+let sendq=LS(QK)||[];
+const saveQ=()=>SS(QK,sendq);
+const qkey=pl=>String(pl.id||"")+"|"+(pl.addendum?"a":"w");
+let flushing=false,barTimer=null;
+function showBar(kind,msg,retry){
+ const b=document.getElementById("sendbar");clearTimeout(barTimer);
+ b.className="sendbar show "+kind;
+ b.innerHTML='<span class="msg">'+esc(msg)+'</span>'+(retry?'<button type="button" id="sendretry">Retry</button>':"")+'<button type="button" class="x" id="sendbarx" aria-label="Dismiss">✕</button>';
+ const r=b.querySelector("#sendretry");if(r)r.onclick=()=>{r.disabled=true;r.textContent="Sending…";flushQueue(true)};
+ b.querySelector("#sendbarx").onclick=()=>b.classList.remove("show");
+ if(kind==="ok")barTimer=setTimeout(()=>b.classList.remove("show"),4000);
 }
+function hideBar(){document.getElementById("sendbar").classList.remove("show")}
+function showQueueError(why){
+ const n=sendq.length;if(!n){hideBar();return}
+ showBar("err",why+" "+(n===1?"It's saved on this phone":"All "+n+" are saved on this phone")+" and will retry when you open Reps again.",true);
+}
+function whyText(r){
+ if(typeof navigator!=="undefined"&&navigator.onLine===false)return "Couldn't send to Rep: this phone looks offline.";
+ if(r==="timeout")return "Couldn't send to Rep: it took too long to answer.";
+ if(r==="network")return "Couldn't send to Rep: no connection to Rep right now.";
+ return "Couldn't send to Rep: Rep's side didn't accept it.";
+}
+// one POST; resolves "ok" only on a 2xx answer (and not {ok:false}), else "http" | "timeout" | "network"
+function postRelay(payload){
+ return new Promise(resolve=>{
+  const ctrl=new AbortController();let timedOut=false;
+  const timer=setTimeout(()=>{timedOut=true;ctrl.abort()},8000);
+  fetch(RELAY_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),keepalive:true,signal:ctrl.signal})
+   .then(async res=>{
+    let ok=res.ok;
+    if(ok){try{const j=await res.json();if(j&&j.ok===false)ok=false}catch(e){}}
+    resolve(ok?"ok":"http");
+   })
+   .catch(()=>resolve(timedOut?"timeout":"network"))
+   .finally(()=>clearTimeout(timer));
+ });
+}
+function qDone(entry,ok){(entry.cbs||[]).forEach(cb=>{try{ok?cb.ok&&cb.ok():cb.fail&&cb.fail()}catch(e){}});entry.cbs=[];syncDoneFromQueue(entry,ok)}
+// keep the "Finished today" status in step with the queue, including retries made on a later open (when no callback is left)
+function syncDoneFromQueue(entry,ok){
+ if(entry.payload.addendum)return;
+ let ch=false;
+ for(const k in fdone){const d=fdone[k];if(d&&d.id===entry.payload.id&&(d.sync==="fail"||d.sync==="pending")){d.sync=ok?"ok":"fail";if(ok){d.at=new Date().toISOString();delete d.payload}ch=true}}
+ if(ch){saveDone();updateFinish();if(!(st.edit&&st.edit.k===key()))render()}
+}
+// send queued payloads oldest first; stops at the first failure so they arrive in order
+async function flushQueue(manual){
+ if(flushing)return;flushing=true;
+ let sent=0,why=null;
+ try{
+  while(sendq.length){
+   const e=sendq[0];e.tries=(e.tries||0)+1;
+   const r=await postRelay(e.payload);
+   if(r==="ok"){sendq=sendq.filter(x=>x!==e);saveQ();sent++;qDone(e,true)}
+   else{e.failed=true;saveQ();why=r;qDone(e,false);break}
+  }
+ }finally{flushing=false}
+ if(why)showQueueError(whyText(why));
+ else if(sent)showBar("ok",sent===1?"✅ Sent to Rep":"✅ Sent to Rep ("+sent+" saved items)");
+ else if(manual)hideBar();
+ return !why;
+}
+// save a payload in the queue first (replacing an older queued version with the same id, e.g. Edit and re-send), then try to send
+function sendToRep(payload,onFail,onOk){
+ const key=qkey(payload),old=sendq.find(e=>e.key===key);
+ if(old){old.payload=payload;old.cbs=(old.cbs||[]).concat([{ok:onOk,fail:onFail}])}
+ else sendq.push({key,payload,at:new Date().toISOString(),tries:0,cbs:[{ok:onOk,fail:onFail}]});
+ saveQ();
+ flushQueue(false);
+}
+// finishes that failed before this update kept their payload in rep_done; move them into the queue once
+(()=>{let moved=false;for(const k in fdone){const d=fdone[k];if(d&&d.sync==="fail"&&d.payload&&!sendq.some(e=>e.key===qkey(d.payload))){sendq.push({key:qkey(d.payload),payload:d.payload,at:new Date().toISOString(),tries:0,failed:true});moved=true}}if(moved)saveQ()})();
+window.addEventListener("online",()=>{if(sendq.length)flushQueue(false)});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&sendq.length)flushQueue(false)});
 // turns logged cards into {sets, items, lines, exercises}; shared by Finish and the addendum
 function collect(list,store){
  let sets=0;const items=[],lines=[],exercises=[];
  list.forEach(it=>{const {n,s:planned,r:scheme,id}=it,c=(store.sets[id]||[]).filter(Boolean).length;sets+=c;
-  const done=store.sets[id]||[],tgt=repTarget(scheme),typed=store.r[id]||[],sug=isBW(n)?null:nextW(n,scheme),wv=isBW(n)?"":store.w[id]!==undefined?store.w[id]:(sug?sug.w:"");
+  const done=store.sets[id]||[],tgt=repTarget(scheme),typed=store.r[id]||[],mins=isMin(scheme),nw=isBW(n)||mins,sug=nw?null:nextW(n,scheme),wv=nw?"":store.w[id]!==undefined?store.w[id]:(sug?sug.w:"");
   // a checked set whose box was left blank or 0 counts as the target it showed
-  const rawR=Array.from({length:Math.max(typed.length,done.length)},(_,k)=>done[k]&&tgt&&!repSet(typed[k])?tgt:typed[k]);
+  const rawR=Array.from({length:Math.max(typed.length,done.length)},(_,k)=>{const g=setTgt(it,k);return done[k]&&g&&!repSet(typed[k])?g:typed[k]});
   const reps=rawR.filter(Boolean).join("/");
   const wnum=wv===""||wv==null?NaN:parseFloat(wv);
   const weight_lb=Number.isFinite(wnum)?wnum:null;
   const repsNums=rawR.map(v=>{const x=parseFloat(v);return Number.isFinite(x)?x:null}).filter(v=>v!==null);
   const ex={name:n,scheme:scheme||"",weight_lb,reps:repsNums,sets_done:c,sets_planned:planned};
+  if(mins){ex.unit="min";ex.minutes=repsNums.reduce((a,b)=>a+b,0)||null}
   if(it.x){ex.extra=true;ex.pinned=!!it.pinned}
   exercises.push(ex);
   const tag=it.x?" (extra)":"";
-  if(c){items.push(`${n} ${wv?wv+"lb ":""}${reps||c+" sets"}`);last[n]={w:isBW(n)?"":wv||(last[n]&&last[n].w)||"",r:reps,c,p:planned,t:tgt};
-   lines.push(`${n}${tag}: ${wv?wv+" lb":"bodyweight/no wt"} × ${reps||"?"} (${c}/${planned} sets)`)}
+  if(c){items.push(`${n} ${wv?wv+"lb ":""}${mins?(reps||"?")+" min":reps||c+" sets"}`);last[n]={w:nw?"":wv||(last[n]&&last[n].w)||"",r:reps,c,p:planned,t:tgt};
+   lines.push(mins?`${n}${tag}: ${reps||"?"} min (${c}/${planned})`:`${n}${tag}: ${wv?wv+" lb":"bodyweight/no wt"} × ${reps||"?"} (${c}/${planned} sets)`)}
   else lines.push(`${n}${tag}: skipped`)});
  return {sets,items,lines,exercises};
 }
@@ -811,7 +936,11 @@ document.getElementById("finish").onclick=()=>{
  const day=st.day,where=st.where,k=where+day;
  const fd=doneFor(k);
  if(fd){ // already finished today: retry a failed send, otherwise show the summary
-  if(SYNC&&fd.sync==="fail"&&fd.payload){fd.sync="pending";saveDone();updateFinish();sendToRep(fd.payload,()=>markSync(k,"fail"),()=>markSync(k,"ok"));return}
+  if(SYNC&&fd.sync==="fail"){ // retry through the saved queue
+   let q=sendq.find(e=>e.key===qkey({id:fd.id}));
+   if(!q&&fd.payload){q={key:qkey(fd.payload),payload:fd.payload,at:new Date().toISOString(),tries:0};sendq.push(q);saveQ()}
+   if(q){fd.sync="pending";saveDone();updateFinish();q.cbs=(q.cbs||[]).concat([{ok:()=>markSync(k,"ok"),fail:()=>markSync(k,"fail")}]);flushQueue(true);return}
+   fd.sync="unknown";saveDone();updateFinish()}
   const e=hist.find(x=>x.id===fd.id);if(e)openSheet(fmt(e),"Finished today ✓");return}
  const ed=st.edit&&st.edit.k===k?st.edit:null;
  const list=dayList(where,day);
@@ -919,7 +1048,10 @@ document.getElementById("expjson").onclick=()=>{if(!hist.length){toast("No sessi
  saveFile(`reps-history-${stamp()}.json`,JSON.stringify({app:"Reps",version:1,exported_at:new Date().toISOString(),sessions:hist.map(({bk,...e})=>e),records:hist.flatMap(histRecords),last_weights:last},null,1),"application/json")};
 document.getElementById("expcsv").onclick=()=>{if(!hist.length){toast("No sessions yet");return}saveFile(`reps-history-${stamp()}.csv`,histCsv(),"text/csv")};
 document.getElementById("backup").onclick=()=>backupHistory(true);
+foldDuplicates();
 renderBk();
+// retry anything that didn't reach Rep last time
+if(sendq.length)setTimeout(()=>flushQueue(false),800);
 // one-time backfill of everything logged before this update, then self-healing: anything not yet backed up goes on the next open
 setTimeout(()=>backupHistory(false),2500);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")setTimeout(()=>backupHistory(false),2500)});

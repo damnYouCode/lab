@@ -39,14 +39,21 @@ h1{font-size:30px;font-weight:900;margin:0;letter-spacing:-.5px;background:linea
 .wt input{width:72px;padding:9px 8px;border-radius:12px;border:1px solid #2f2f47;background:var(--card2);color:var(--text);font-size:17px;font-weight:800;text-align:center}
 .wt small{color:var(--dim);font-size:12px}
 .bwtag{padding:8px 10px;border-radius:12px;border:1px solid #2f2f47;color:var(--dim);font-size:12px;font-weight:800;white-space:nowrap}
-.sets{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.sets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 6px;margin-top:14px}
 .set{width:54px;height:54px;border-radius:50%;border:2px solid #34344d;background:var(--card2);color:var(--dim);font-weight:800;font-size:17px;display:flex;align-items:center;justify-content:center;position:relative;transition:transform .15s}
 .set:active{transform:scale(.9)}
 .set.on{border-color:transparent;color:#0b0b12;background:linear-gradient(135deg,var(--ok),#7cf5c8);box-shadow:0 0 18px rgba(46,229,157,.45)}
 .set.on::after{content:"✓";position:absolute;font-size:22px}
 .set.on b{opacity:0}
 .reps{width:54px;font-size:11px;color:var(--dim);text-align:center;margin-top:4px}
-.setwrap{display:flex;flex-direction:column;align-items:center}
+.setwrap{display:flex;flex-direction:column;align-items:center;position:relative}
+.wset{display:flex;align-items:center;justify-content:center;gap:3px;margin-top:6px}
+.wset button{width:28px;height:34px;flex:none;border-radius:9px;border:1px solid #34344d;background:var(--card2);color:var(--text);font-size:17px;font-weight:900;padding:0;line-height:1}
+.wset input{width:46px;min-width:0;height:34px;flex:0 1 46px;padding:4px 2px;border-radius:9px;border:1.5px solid #4a4a6e;background:var(--card2);color:var(--text);font-size:14px;font-weight:800;text-align:center}
+.setrm{position:absolute;top:-7px;right:-5px;width:22px;height:22px;border-radius:50%;border:1.5px solid #4a4a6e;background:#1b1b2a;color:#ffb3c4;font-size:12px;font-weight:900;padding:0;line-height:1;z-index:2}
+.setctl{display:flex;gap:10px;margin-top:10px}
+.setctl button{border:1px dashed #3d3d5c;background:transparent;color:var(--dim);border-radius:999px;padding:7px 14px;font-size:13px;font-weight:800}
+.setwrap.added .set{border-style:dashed}.setwrap.added::before{content:"extra";position:absolute;top:-11px;font-size:9px;font-weight:800;color:var(--dim);letter-spacing:.5px}
 .repsin{width:54px;margin-top:6px;padding:5px 2px;border-radius:9px;border:1.5px solid #4a4a6e;background:var(--card2);color:var(--text);font-size:14px;font-weight:700;text-align:center}
 .bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(env(safe-area-inset-bottom) + 12px);background:rgba(11,11,18,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid #222235;display:flex;gap:10px;align-items:center}
 .timer{flex:1;display:flex;align-items:center;gap:10px}
@@ -570,6 +577,7 @@ document.getElementById("zoom").addEventListener("click",e=>{if(e.target.id==="z
 
 const LS=k=>JSON.parse(localStorage.getItem(k)||"null"), SS=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 let st=LS("rep_state")||{day:"A",where:"gym",sets:{},w:{},r:{}};
+st.sw=st.sw||{};st.xs=st.xs||{};
 let last=LS("rep_last")||{}, hist=LS("rep_hist")||[];
 //PERSONAL SEED: one-time next Gym Day A weights set with Rep on 2026-11-23 (that day's reps didn't sync). Only raises; never re-applies.
 (()=>{const K="rep_seed_20261123_gymA";if(localStorage.getItem(K))return;
@@ -623,7 +631,12 @@ function editFinished(k,e){
  (e.exercises||[]).forEach((x,i)=>{if(x.extra&&!x.pinned&&!have.has(x.name+"|true")){(xtoday[k]=xtoday[k]||[]).push({id:Date.now().toString(36)+"e"+i,name:x.name,sets:x.sets_planned||x.sets_done||3,scheme:x.scheme||"10–12 reps"});have.add(x.name+"|true")}});
  saveExtras();const used=new Set();
  dayList(ws,dy).forEach(it=>{const j=(e.exercises||[]).findIndex((x,i)=>!used.has(i)&&x.name===it.n&&!!x.extra===!!it.x);if(j<0)return;used.add(j);const x=e.exercises[j];
-  st.sets[it.id]=Array.from({length:it.s},(_,i)=>i<x.sets_done);st.w[it.id]=x.weight_lb==null?"":String(x.weight_lb);st.r[it.id]=(x.reps||[]).map(String)});
+  st.sets[it.id]=Array.from({length:it.s+(x.sets_added||0)},(_,i)=>i<x.sets_done);st.w[it.id]=x.weight_lb==null?"":String(x.weight_lb);st.r[it.id]=(x.reps||[]).map(String);
+  // per-set weights were saved for the checked sets only; spread them back onto the checked positions
+  delete st.sw[it.id];delete st.xs[it.id];
+  if(Array.isArray(x.weights)){let j=0;const sw=[];for(let q=0;q<it.s+(x.sets_added||0);q++){if(q<x.sets_done){const v=x.weights[j++];sw[q]=v==null?undefined:String(v)}else sw[q]=undefined}st.sw[it.id]=sw}
+  if(x.sets_added)st.xs[it.id]=x.sets_added;
+  if(Array.isArray(x.weights)&&x.weights.length){const ws=x.weights.filter(v=>v!=null);if(ws.length&&ws.every(v=>v===ws[0]))st.w[it.id]=String(ws[0]);else if(ws.length){st.w[it.id]=String(ws[0])}}});
  fdone[k]={date:todayIso(),id:e.id,dismissed:true};saveDone();st.edit={k,id:e.id};save();render();toast(SYNC?"Fix it, then tap Save & re-send":"Fix it, then tap Save changes");
 }
 // ---- extras: pinned per where+day (rep_extras), today-only until Finish (rep_extras_today)
@@ -691,8 +704,8 @@ function foldDuplicates(){
   const k=where+day,dups=dupExtras(where,day);if(!dups.length)continue;
   for(const e of dups){
    const i=PLAN[where][day].findIndex(p=>dupKey(p[0])===dupKey(e.name)),pid=k+i,xid=k+"x"+e.id;
-   for(const f of ["sets","w","r"]){const src=st[f][xid];if(src===undefined)continue;
-    const dst=st[f][pid];const empty=dst===undefined||dst===""||(Array.isArray(dst)&&!dst.some(v=>v===true||repSet(v)));
+   for(const f of ["sets","w","r","sw","xs"]){const src=(st[f]||{})[xid];if(src===undefined)continue;
+    const dst=(st[f]||{})[pid];const empty=dst===undefined||dst===""||(Array.isArray(dst)&&!dst.some(v=>v===true||repSet(v)));
     if(empty)st[f][pid]=src}
    clearIds(st,[xid]);
   }
@@ -708,19 +721,32 @@ function dayList(where=st.where,day=st.day){
   ...(extras[k]||[]).map(e=>({n:e.name,s:e.sets,r:e.scheme,id:k+"x"+e.id,i:99,x:e,pinned:true})),
   ...(xtoday[k]||[]).map(e=>({n:e.name,s:e.sets,r:e.scheme,id:k+"x"+e.id,i:99,x:e,pinned:false}))];
 }
-// a card bound to a store {sets,w,r}; used for the day list and the after-Finish log view
+// ---- per-set weights + added sets ----
+// store.sw[id][k] = weight typed/nudged for set k; store.xs[id] = sets added beyond the planned count
+const MAXSET=12;
+const wStep=n=>isLower(n)?10:5; // same increments as the "next time" progression: +10 lb lower body, +5 lb upper body
+const addedOf=(store,id)=>Math.max(0,Math.min(MAXSET,parseInt((store.xs||{})[id])||0));
+const exW=(it,store)=>{const sug=nextW(it.n,it.r);return store.w[it.id]!==undefined?store.w[it.id]:(sug?sug.w:"")};
+// a set's weight: its own if set, else the nearest earlier set's, else the exercise weight (so a new set starts from the previous set)
+function setW(store,id,k,base){const a=(store.sw||{})[id]||[];for(let j=k;j>=0;j--)if(a[j]!==undefined&&a[j]!==null)return a[j];return base}
+const fmtW=v=>{const x=Math.round(v*100)/100;return String(x)};
+// a card bound to a store {sets,w,r,sw,xs}; used for the day list and the after-Finish log view
 function buildCard(it,store,onChange,opts={}){
  const {n,s,r,id,i}=it, done=(store.sets[id]||[]),bw=isBW(n),mins=isMin(r),nw=bw||mins;
- const card=document.createElement("div");card.className="ex"+(done.filter(Boolean).length===s?" done":"");
+ store.sw=store.sw||{};store.xs=store.xs||{};
+ const added=addedOf(store,id),total=s+added;
+ const card=document.createElement("div");card.className="ex"+(done.filter(Boolean).length>=total&&total>0?" done":"");
  const lw=last[n],sug=nw?null:nextW(n,r),wval=store.w[id]!==undefined?store.w[id]:(sug?sug.w:"");
  const badge=it.x?(it.pinned?`<span class="badge pin">📌 Pinned</span>`:it.x.fin?`<span class="badge fin">🔥 Finisher</span>`:`<span class="badge">Extra</span>`):"";
  if(it.x&&it.x.fin)card.classList.add("fin");
  card.innerHTML=`<div class="exh"><div class="who"><button type="button" class="demo" aria-label="How to do ${esc(n)}">${demoSVG(n)}</button><div><div class="name">${esc(n)}${badge}</div><div class="scheme">${mins?`${s>1?s+" × ":""}${esc(r)}`:it.tg?`${s} sets × ${esc(it.tg.join(" / "))} reps`:`${s} sets × ${esc(it.x?schemeTxt(r):/[a-z]/i.test(r)?r:r+" reps")}`}</div>${lw?`<div class="last">Last: ${bw?esc(lw.r||"–")+" reps":esc(lw.w||"–")+" lb"+(lw.r?" · "+esc(lw.r):"")}</div>`:""}${sug&&sug.inc>0?`<div class="prog"${store.w[id]!==undefined&&store.w[id]!==sug.w?" hidden":""}>↑ +${esc(sug.inc)} from ${esc(sug.from||"–")}</div>`:""}</div></div>
- <div class="wt">${nw?`<span class="bwtag">${mins?"Cardio":"Bodyweight"}</span>`:`<input inputmode="decimal" placeholder="lb" value="${esc(wval)}"><small>lb</small>`}${it.x?`<button type="button" class="xrm" aria-label="Remove ${esc(n)}">✕</button>`:""}</div></div><div class="sets"></div>`;
- const wi=card.querySelector(".wt input");if(wi){wi.oninput=e=>{store.w[id]=e.target.value;const pc=card.querySelector(".prog");if(pc)pc.hidden=!(sug&&e.target.value===sug.w);onChange(false)};wi.onfocus=()=>setTimeout(()=>wi.select(),0)}
+ <div class="wt">${nw?`<span class="bwtag">${mins?"Cardio":"Bodyweight"}</span>`:`<input inputmode="decimal" placeholder="lb" value="${esc(wval)}"><small>lb</small>`}${it.x?`<button type="button" class="xrm" aria-label="Remove ${esc(n)}">✕</button>`:""}</div></div><div class="sets"></div><div class="setctl"></div>`;
+ const wi=card.querySelector(".wt input");if(wi){wi.oninput=e=>{store.w[id]=e.target.value;delete store.sw[id];const pc=card.querySelector(".prog");if(pc)pc.hidden=!(sug&&e.target.value===sug.w);onChange(false)};
+ if(wi)wi.onchange=()=>onChange(true);wi.onfocus=()=>setTimeout(()=>wi.select(),0)}
  const sets=card.querySelector(".sets");
- for(let k=0;k<s;k++){
-  const wrap=document.createElement("div");wrap.className="setwrap";
+ const base=nw?"":exW(it,store);
+ for(let k=0;k<total;k++){
+  const wrap=document.createElement("div");wrap.className="setwrap"+(k>=s?" added":"");
   const b=document.createElement("button");b.className="set"+(done[k]?" on":"");b.innerHTML=`<b>${k+1}</b>`;
   const tgt=setTgt(it,k);
   b.onclick=()=>{const a=store.sets[id]||[];a[k]=!a[k];store.sets[id]=a;
@@ -730,15 +756,48 @@ function buildCard(it,store,onChange,opts={}){
   const ri=document.createElement("input");ri.className="repsin";ri.inputMode="numeric";  ri.placeholder=mins?"min":isTimed(r)?"sec":"reps";{const v=(store.r[id]||[])[k];ri.value=v!=null&&v!==""?v:tgt}ri.setAttribute("aria-label",`Set ${k+1} ${mins?"minutes":isTimed(r)?"seconds":"reps"}`);
   ri.onfocus=()=>setTimeout(()=>ri.select(),0);
   ri.oninput=e=>{const a=store.r[id]||[];a[k]=e.target.value;store.r[id]=a;onChange(false)};
-  wrap.appendChild(b);wrap.appendChild(ri);sets.appendChild(wrap);
+  wrap.appendChild(b);wrap.appendChild(ri);
+  if(!nw){
+   const ws=document.createElement("div");ws.className="wset";
+   const minus=document.createElement("button");minus.type="button";minus.textContent="−";minus.setAttribute("aria-label",`Set ${k+1} weight down ${wStep(n)} lb`);
+   const wi2=document.createElement("input");wi2.className="wsin";wi2.inputMode="decimal";wi2.placeholder="lb";wi2.value=setW(store,id,k,base);wi2.setAttribute("aria-label",`Set ${k+1} weight (lb)`);
+   const plus=document.createElement("button");plus.type="button";plus.textContent="+";plus.setAttribute("aria-label",`Set ${k+1} weight up ${wStep(n)} lb`);
+   const put=v=>{const a=(store.sw[id]||[]).slice();while(a.length<=k)a.push(undefined);a[k]=v;store.sw[id]=a;wi2.value=v;
+    // later sets that were never changed follow this one
+    onChange(false)};
+   const nudge=d=>{const cur=parseFloat(setW(store,id,k,base));const v=Math.max(0,(Number.isFinite(cur)?cur:0)+d*wStep(n));put(fmtW(v));onChange(true)};
+   minus.onclick=()=>nudge(-1);plus.onclick=()=>nudge(1);
+   wi2.onfocus=()=>setTimeout(()=>wi2.select(),0);
+   wi2.oninput=e=>put(e.target.value);
+   wi2.onchange=()=>onChange(true);
+   ws.appendChild(minus);ws.appendChild(wi2);ws.appendChild(plus);wrap.appendChild(ws);
+  }
+  sets.appendChild(wrap);
  }
+ const ctl=card.querySelector(".setctl");
+ if(!mins){
+  const add=document.createElement("button");add.type="button";add.className="addset";add.textContent="+ Add set";add.setAttribute("aria-label",`Add a set to ${n}`);
+  add.onclick=()=>{if(total>=MAXSET){toast(`That's the max of ${MAXSET} sets`);return}store.xs[id]=added+1;onChange(true)};
+  ctl.appendChild(add);
+  if(added){const rm=document.createElement("button");rm.type="button";rm.className="rmset";rm.textContent="− Remove set";rm.setAttribute("aria-label",`Remove the last added set of ${n}`);
+   rm.onclick=()=>removeSet(it,store,onChange);ctl.appendChild(rm)}
+ } else ctl.remove();
  card.querySelector(".demo").onclick=()=>openDemo(n);
  const rm=card.querySelector(".xrm");if(rm&&opts.onRemove)rm.onclick=()=>opts.onRemove(it);
  return card;
 }
 // the target shown in one set's box: the plan's own number for that set when it has per-set targets, else the scheme target
 const setTgt=(it,k)=>it.tg&&it.tg[k]!=null?String(it.tg[k]):repTarget(it.r);
-function clearIds(store,ids){ids.forEach(id=>{delete store.sets[id];delete store.w[id];delete store.r[id]})}
+function clearIds(store,ids){ids.forEach(id=>{delete store.sets[id];delete store.w[id];delete store.r[id];if(store.sw)delete store.sw[id];if(store.xs)delete store.xs[id]})}
+// remove the last added set (planned sets can't be removed); its check, reps and weight go with it
+function removeSet(it,store,onChange){
+ const id=it.id,added=addedOf(store,id);if(!added)return;
+ const k=it.s+added-1;
+ if((store.sets[id]||[])[k]&&!confirm(`Remove set ${k+1} and the reps you logged in it?`))return;
+ for(const f of ["sets","r","sw"])if(store[f]&&Array.isArray(store[f][id]))store[f][id]=store[f][id].slice(0,k);
+ store.xs[id]=added-1;if(!store.xs[id])delete store.xs[id];
+ onChange(true);
+}
 function removeExtra(it){
  const k=st.where+st.day,box=it.pinned?extras:xtoday;
  if(it.pinned&&!confirm(`Remove ${it.n} from Day ${st.day} for good?`))return;
@@ -763,7 +822,7 @@ function render(){
 }
 function progress(){
  let t=0,d=0;
- dayList().forEach(({s,id})=>{t+=s;d+=(st.sets[id]||[]).filter(Boolean).length});
+ dayList().forEach(({s,id})=>{t+=s+addedOf(st,id);d+=(st.sets[id]||[]).filter(Boolean).length});
  const p=t?d/t:0;document.getElementById("prog").style.strokeDashoffset=169.6*(1-p);document.getElementById("pct").textContent=Math.round(p*100)+"%";
 }
 const localIso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");const todayIso=()=>localIso(new Date());
@@ -919,16 +978,27 @@ function collect(list,store){
   // a checked set whose box was left blank or 0 counts as the target it showed
   const rawR=Array.from({length:Math.max(typed.length,done.length)},(_,k)=>{const g=setTgt(it,k);return done[k]&&g&&!repSet(typed[k])?g:typed[k]});
   const reps=rawR.filter(Boolean).join("/");
-  const wnum=wv===""||wv==null?NaN:parseFloat(wv);
-  const weight_lb=Number.isFinite(wnum)?wnum:null;
   const repsNums=rawR.map(v=>{const x=parseFloat(v);return Number.isFinite(x)?x:null}).filter(v=>v!==null);
+  // per-set weights for the sets that were checked (null where a checked set has no weight)
+  const rows=planned+addedOf(store,id);
+  const setWs=nw?[]:Array.from({length:Math.max(rows,done.length)},(_,k)=>k).filter(k=>done[k]).map(k=>{const x=parseFloat(setW(store,id,k,wv));return Number.isFinite(x)?x:null});
+  const checkedW=setWs.filter(x=>x!==null);
+  // top-level weight_lb stays as before for readers that only know one weight: the heaviest checked set (the exercise weight if none)
+  const wnum=wv===""||wv==null?NaN:parseFloat(wv);
+  const weight_lb=checkedW.length?Math.max(...checkedW):Number.isFinite(wnum)?wnum:null;
   const ex={name:n,scheme:scheme||"",weight_lb,reps:repsNums,sets_done:c,sets_planned:planned};
+  if(!nw&&setWs.some(x=>x!=null))ex.weights=setWs;
+  const addedN=addedOf(store,id);if(addedN)ex.sets_added=addedN;
+  const varied=checkedW.length>1&&checkedW.some(x=>x!==checkedW[0]);
+  const wtxt=varied?setWs.map(x=>x==null?"–":String(x)).join("/")+" lb":(weight_lb!=null?weight_lb+" lb":"");
   if(mins){ex.unit="min";ex.minutes=repsNums.reduce((a,b)=>a+b,0)||null}
   if(it.x){ex.extra=true;ex.pinned=!!it.pinned}
   exercises.push(ex);
   const tag=it.x?" (extra)":"";
-  if(c){items.push(`${n} ${wv?wv+"lb ":""}${mins?(reps||"?")+" min":reps||c+" sets"}`);last[n]={w:nw?"":wv||(last[n]&&last[n].w)||"",r:reps,c,p:planned,t:tgt};
-   lines.push(mins?`${n}${tag}: ${reps||"?"} min (${c}/${planned})`:`${n}${tag}: ${wv?wv+" lb":"bodyweight/no wt"} × ${reps||"?"} (${c}/${planned} sets)`)}
+  if(c){items.push(`${n} ${wtxt?wtxt.replace(" lb","lb")+" ":""}${mins?(reps||"?")+" min":reps||c+" sets"}`);
+   // next time starts from the heaviest set done today (the top working set)
+   last[n]={w:nw?"":weight_lb!=null?String(weight_lb):(last[n]&&last[n].w)||"",r:reps,c,p:planned,t:tgt};
+   lines.push(mins?`${n}${tag}: ${reps||"?"} min (${c}/${planned})`:`${n}${tag}: ${wtxt||"bodyweight/no wt"} × ${reps||"?"} (${c}/${planned} sets)`)}
   else lines.push(`${n}${tag}: skipped`)});
  return {sets,items,lines,exercises};
 }

@@ -133,6 +133,20 @@ button{font-family:inherit;cursor:pointer}
 .sendbar .msg{flex:1}
 .sendbar button{border:0;border-radius:999px;padding:8px 14px;font-weight:900;font-size:13px;background:#fff;color:#3d1420}
 .sendbar .x{background:transparent;color:inherit;padding:4px 6px;font-size:16px}
+/* finish sheet: send status + lower-key resend */
+.panel h2.sent{color:var(--ok)}
+.panel h2.bad{color:#ffb3c4}
+.sheetstat{display:none;align-items:flex-start;gap:9px;margin:12px 0 2px;padding:10px 12px;border-radius:12px;font-size:13.5px;font-weight:700;line-height:1.35}
+.sheetstat.show{display:flex}
+.sheetstat.sending{background:var(--card2);color:var(--text);border:1px solid #2f2f47}
+.sheetstat.ok{background:rgba(46,229,157,.09);color:#8ff0c6;border:1px solid rgba(46,229,157,.35)}
+.sheetstat.err{background:#3d1420;color:#ffb3c4;border:1px solid #7a2840}
+.sheetstat .dot{flex:none;width:9px;height:9px;border-radius:50%;margin-top:5px;background:currentColor}
+.sheetstat.sending .dot{animation:sheetpulse 1s ease-in-out infinite}
+@keyframes sheetpulse{0%,100%{opacity:.25}50%{opacity:1}}
+#sheet button[hidden]{display:none}
+.quiet{width:100%;margin-top:10px;padding:8px;border:0;background:transparent;color:var(--dim);font-weight:700;font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.quiet:disabled{opacity:.6}
 
 
 </style>
@@ -149,7 +163,7 @@ button{font-family:inherit;cursor:pointer}
 <div class="hist"><h3>Recent sessions</h3><div id="hist"></div><button class="ghost" id="copyall">📋 Copy all sessions for Rep</button>
 <div class="datarow"><button class="ghost" id="expjson">⬇︎ Export JSON</button><button class="ghost" id="expcsv">⬇︎ Export CSV</button></div>
 <button class="ghost" id="backup">☁️ Back up history</button><div class="bkstat" id="bkstat"></div></div>
-<div class="sheet" id="sheet"><div class="panel"><h2 id="sheettitle">Session logged 🏆</h2><div class="sub">Tap below, then paste it in your chat with Rep.</div><pre id="sumtext"></pre><button class="big" id="sendrep">📋 Send to Rep</button><button class="ghost" id="closesheet">Done</button></div></div>
+<div class="sheet" id="sheet"><div class="panel"><h2 id="sheettitle">Session logged 🏆</h2><div class="sub" id="sheetsub">Tap below, then paste it in your chat with Rep.</div><div class="sheetstat" id="sheetstat" role="status" aria-live="polite"></div><pre id="sumtext"></pre><button class="big" id="retrysend" hidden>↻ Try sending again</button><button class="ghost" id="copysum" hidden>📋 Copy summary to paste to Rep</button><button class="big" id="sendrep">📋 Send to Rep</button><button class="ghost" id="closesheet">Done</button><button type="button" class="quiet" id="resendrep" hidden>Resend to Rep</button></div></div>
 <div class="sheet" id="addsheet"><div class="panel tall"><h2 id="addtitle">Add exercise</h2><div class="sub" id="addsub" style="margin-bottom:10px">Pick one or type your own.</div>
 <input id="addname" class="tin" placeholder="Exercise name" maxlength="40" autocomplete="off" enterkeyhint="done">
 <div class="chips" id="chips"></div>
@@ -926,7 +940,7 @@ function postRelay(payload){
    .finally(()=>clearTimeout(timer));
  });
 }
-function qDone(entry,ok){(entry.cbs||[]).forEach(cb=>{try{ok?cb.ok&&cb.ok():cb.fail&&cb.fail()}catch(e){}});entry.cbs=[];syncDoneFromQueue(entry,ok)}
+function qDone(entry,ok){try{sheetQueueUpdate(entry,ok)}catch(e){}(entry.cbs||[]).forEach(cb=>{try{ok?cb.ok&&cb.ok():cb.fail&&cb.fail()}catch(e){}});entry.cbs=[];syncDoneFromQueue(entry,ok)}
 // keep the "Finished today" status in step with the queue, including retries made on a later open (when no callback is left)
 function syncDoneFromQueue(entry,ok){
  if(entry.payload.addendum)return;
@@ -1019,10 +1033,11 @@ document.getElementById("finish").onclick=()=>{
  delete xtoday[k];saveExtras();
  st.day={A:"B",B:"C",C:"A"}[day];save();render();window.scrollTo({top:0,behavior:"smooth"});
  const summary=fmt({...entry,lines});
- openSheet(summary);
+ openFinishSheet(summary,entry.id);
  const payload={type:"workout",id:entry.id,date:entry.iso,day,where,sets,lines,exercises,summary};
  fdone[k]={date:entry.iso,id:entry.id,sync:SYNC?"pending":"saved",payload:SYNC?payload:undefined};saveDone();updateFinish();
- sendToRep(payload,()=>markSync(k,"fail"),()=>markSync(k,"ok"));
+ sheetFinish.payload=payload;
+ sendToRep(payload,()=>{markSync(k,"fail");sheetFinishResult(payload.id,false)},()=>{markSync(k,"ok");sheetFinishResult(payload.id,true)});
  setTimeout(()=>backupHistory(false),4000);
 };
 document.getElementById("logsend").onclick=()=>{
@@ -1044,7 +1059,78 @@ document.getElementById("logsend").onclick=()=>{
  setTimeout(()=>backupHistory(false),4000);
 };
 function fmt(e){return `REP LOG ${e.iso||e.date} · Day ${e.day} (${e.where==="gym"?"Life Time":"Home"})\n`+(e.lines||e.items).join("\n")}
-function openSheet(t,title){document.getElementById("sheettitle").textContent=title||"Session logged 🏆";document.getElementById("sumtext").textContent=t;document.getElementById("sheet").classList.add("show")}
+// ---- finish sheet states: sending -> sent / not sent ----
+// sheetFinish = {id, payload, state}: state "sending" | "sent" | "fail" | "resending". null = the sheet is showing something else
+// (history, "Copy all sessions", a failed "Log extra"), which keeps the old copy-to-paste layout.
+let sheetFinish=null;
+function setStat(kind,msg){
+ const s=document.getElementById("sheetstat");
+ if(!kind){s.className="sheetstat";s.innerHTML="";return}
+ s.className="sheetstat show "+kind;s.innerHTML='<span class="dot"></span><span>'+esc(msg)+'</span>';
+}
+function paintFinishSheet(){
+ const f=sheetFinish,t=document.getElementById("sheettitle"),sub=document.getElementById("sheetsub");
+ const b={retry:document.getElementById("retrysend"),copy:document.getElementById("copysum"),send:document.getElementById("sendrep"),done:document.getElementById("closesheet"),resend:document.getElementById("resendrep")};
+ t.classList.remove("sent","bad");
+ b.send.hidden=true;b.retry.hidden=true;b.copy.hidden=true;b.resend.hidden=true;b.done.hidden=false;
+ b.done.className="ghost";b.done.textContent="Done";
+ if(!f){ // old layout: copy the text and paste it to Rep
+  b.send.hidden=false;setStat(null);return}
+ if(!SYNC){
+  t.textContent="Session saved ✓";sub.textContent="Saved on this phone.";b.done.className="big";setStat(null);return}
+ if(f.state==="sending"){
+  t.textContent="Session logged 🏆";sub.textContent="Sending it to Rep now.";
+  setStat("sending","Sending to Rep…");
+ }else if(f.state==="sent"||f.state==="resending"){
+  t.textContent="Sent to Rep ✓";t.classList.add("sent");sub.textContent="Rep got your workout automatically.";
+  setStat("ok",f.note||"Delivered to Rep.");
+  b.done.className="big";
+  b.resend.hidden=false;b.resend.disabled=f.state==="resending";b.resend.textContent=f.state==="resending"?"Resending…":"Resend to Rep";
+ }else{ // fail
+  t.textContent="Saved, not sent yet";t.classList.add("bad");sub.textContent="Your workout is saved on this phone, but it didn't reach Rep.";
+  setStat("err",f.note||"Auto-send to Rep didn't go through. Reps will retry by itself, or you can try again now.");
+  b.retry.hidden=false;b.retry.disabled=false;b.retry.textContent="↻ Try sending again";
+  b.copy.hidden=false;
+ }
+}
+function openFinishSheet(summary,id){
+ openSheet(summary);
+ sheetFinish={id,payload:null,state:"sending",note:""};
+ paintFinishSheet();
+}
+function sheetFinishResult(id,ok){
+ if(!sheetFinish||sheetFinish.id!==id||sheetFinish.state==="resending")return;
+ sheetFinish.state=ok?"sent":"fail";sheetFinish.note="";
+ paintFinishSheet();
+}
+// a queued retry (on reopen, coming back online, or the bar's Retry) that lands while the sheet is open updates it too
+function sheetQueueUpdate(entry,ok){
+ if(!sheetFinish||entry.payload.addendum||entry.payload.id!==sheetFinish.id)return;
+ if(sheetFinish.state==="resending")return;
+ sheetFinish.state=ok?"sent":"fail";sheetFinish.note=ok?"Delivered to Rep on retry.":"";
+ paintFinishSheet();
+}
+function openSheet(t,title){sheetFinish=null;document.getElementById("sheettitle").textContent=title||"Session logged 🏆";document.getElementById("sheetsub").textContent="Tap below, then paste it in your chat with Rep.";document.getElementById("sumtext").textContent=t;paintFinishSheet();document.getElementById("sheet").classList.add("show")}
+document.getElementById("retrysend").onclick=()=>{
+ const f=sheetFinish;if(!f||!f.payload)return;
+ const b=document.getElementById("retrysend");b.disabled=true;b.textContent="Sending…";
+ f.state="sending";f.note="";paintFinishSheet();b.disabled=true;
+ const key=qkey(f.payload);let q=sendq.find(e=>e.key===key);
+ if(!q){q={key,payload:f.payload,at:new Date().toISOString(),tries:0};sendq.push(q);saveQ()}
+ q.cbs=(q.cbs||[]).concat([{ok:()=>sheetFinishResult(f.id,true),fail:()=>sheetFinishResult(f.id,false)}]);
+ flushQueue(true);
+};
+document.getElementById("copysum").onclick=()=>copy(document.getElementById("sumtext").textContent);
+// deliberate re-send of a workout that already went through (Rep ignores a repeat of the same id)
+document.getElementById("resendrep").onclick=async()=>{
+ const f=sheetFinish;if(!f||!f.payload||f.state==="resending")return;
+ f.state="resending";f.note="Resending to Rep…";paintFinishSheet();
+ const r=await postRelay(f.payload);
+ if(sheetFinish!==f)return;
+ f.state="sent";
+ f.note=r==="ok"?"Resent to Rep ✓":"Resend didn't go through ("+whyText(r).replace(/^Couldn't send to Rep: /,"").replace(/\.$/,"")+"). Your earlier send already reached Rep.";
+ paintFinishSheet();
+};
 async function copy(t){try{await navigator.clipboard.writeText(t);toast("Copied. Paste it to Rep 📲")}catch(e){const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();toast("Copied. Paste it to Rep 📲")}}
 document.getElementById("sendrep").onclick=()=>copy(document.getElementById("sumtext").textContent);
 document.getElementById("closesheet").onclick=()=>document.getElementById("sheet").classList.remove("show");

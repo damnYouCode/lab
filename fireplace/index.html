@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hearth — Pixel Fireplace</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Hearth">
+<meta name="theme-color" content="#0a0605">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<style>
+@font-face { font-family: "Pixelify"; src: url("fonts/PixelifySans.ttf") format("truetype"); font-weight: 400 700; }
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #0a0605; overflow: hidden; }
+body { position: fixed; inset: 0; font-family: "Pixelify", monospace; color: #f0b060;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation; cursor: default; }
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+
+/* Clock */
+#clock { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right));
+  font-size: 22px; line-height: 1; color: rgba(255, 184, 96, 0.62); letter-spacing: 1px;
+  text-shadow: 2px 0 0 rgba(8, 3, 2, 0.9), -2px 0 0 rgba(8, 3, 2, 0.9), 0 2px 0 rgba(8, 3, 2, 0.9), 0 -2px 0 rgba(8, 3, 2, 0.9), 2px 2px 0 rgba(8, 3, 2, 0.9), -2px 2px 0 rgba(8, 3, 2, 0.9), 2px -2px 0 rgba(8, 3, 2, 0.9), -2px -2px 0 rgba(8, 3, 2, 0.9);
+  background: rgba(8, 3, 2, 0.38); padding: 3px 5px 2px; pointer-events: none; font-variant-numeric: tabular-nums; transition: opacity .6s; }
+#clock .ampm { font-size: 13px; margin-left: 3px; opacity: .8; }
+#clock.hidden { opacity: 0; }
+body.ember #clock { color: rgba(190, 110, 60, 0.4); }
+
+/* Timer remaining */
+#timerLeft { position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left));
+  font-size: 18px; line-height: 1; color: rgba(255, 184, 96, 0.62); text-shadow: 2px 0 0 rgba(8, 3, 2, 0.9), -2px 0 0 rgba(8, 3, 2, 0.9), 0 2px 0 rgba(8, 3, 2, 0.9), 0 -2px 0 rgba(8, 3, 2, 0.9), 2px 2px 0 rgba(8, 3, 2, 0.9), -2px 2px 0 rgba(8, 3, 2, 0.9), 2px -2px 0 rgba(8, 3, 2, 0.9), -2px -2px 0 rgba(8, 3, 2, 0.9);
+  background: rgba(8, 3, 2, 0.38); padding: 3px 5px 2px;
+  pointer-events: none; opacity: 0; transition: opacity .6s; font-variant-numeric: tabular-nums; }
+#timerLeft.show { opacity: 1; }
+
+/* Sound unlock pill */
+#soundPill { position: absolute; left: max(16px, env(safe-area-inset-left)); top: max(38px, calc(env(safe-area-inset-top) + 34px));
+  font-size: 15px; padding: 5px 12px 4px; color: #f3bd72; background: #1b100b;
+  border: 2px solid #6e4322; box-shadow: 0 0 0 2px #0a0605, 3px 3px 0 rgba(0,0,0,.45);
+  pointer-events: none; opacity: 0; transition: opacity .5s; }
+#soundPill.show { opacity: .92; }
+
+/* Control bar */
+#hud { position: absolute; left: 50%; bottom: max(12px, calc(env(safe-area-inset-bottom) + 8px));
+  transform: translate(-50%, 0); display: flex; gap: 14px; align-items: stretch;
+  padding: 8px 10px; background: #160d09; border: 3px solid #3a2216;
+  box-shadow: 0 0 0 2px #0a0605, inset 0 0 0 1px #5a3520, 4px 4px 0 rgba(0,0,0,.5);
+  opacity: 0; pointer-events: none; transition: opacity .35s, transform .35s; }
+#hud.show { opacity: 1; pointer-events: auto; }
+#hud:not(.show) { transform: translate(-50%, 10px); }
+.grp { display: flex; flex-direction: column; gap: 4px; }
+.lbl { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: #9a6a3c; text-align: center; line-height: 1; }
+.row { display: flex; gap: 4px; align-items: stretch; }
+button { font-family: inherit; font-size: 16px; line-height: 1; padding: 7px 11px 6px; min-width: 44px; height: 34px; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
+  color: #c9985e; background: #241510; border: 2px solid #4a2c1a; border-bottom-color: #2a170e;
+  box-shadow: inset 0 1px 0 #3a2216; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:active { transform: translateY(1px); }
+button.on { color: #2a1408; background: #e8a04c; border-color: #f4c27a; border-bottom-color: #a86a28; box-shadow: inset 0 1px 0 #f8d49a; }
+button .dot { display: inline-block; flex: none; width: 6px; height: 6px; margin-right: 5px; background: #6a4528; }
+button.on .dot { background: #b8341a; }
+.sep { width: 2px; background: #3a2216; margin: 2px 0; }
+@media (orientation: portrait) {
+  #hud { flex-wrap: wrap; justify-content: center; max-width: 92vw; gap: 10px; }
+  .sep { display: none; }
+}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="clock"><span id="clockTime">12:00</span><span class="ampm" id="clockAmpm">AM</span></div>
+<div id="timerLeft"></div>
+<div id="soundPill">Tap for fire sound</div>
+<div id="hud" aria-label="Fireplace controls">
+  <div class="grp"><div class="lbl">Fire</div><div class="row">
+    <button id="btnFire" class="on"><span class="dot"></span><span id="fireLabel">On</span></button></div></div>
+  <div class="sep"></div>
+  <div class="grp"><div class="lbl">Sound</div><div class="row">
+    <button id="btnSound" class="on"><span id="soundLabel">On</span></button></div></div>
+  <div class="sep"></div>
+  <div class="grp"><div class="lbl">Sleep timer</div><div class="row">
+    <button data-timer="0" class="on">Off</button>
+    <button data-timer="15">15m</button>
+    <button data-timer="30">30m</button>
+    <button data-timer="45">45m</button></div></div>
+  <div class="sep"></div>
+  <div class="grp"><div class="lbl">Clock</div><div class="row">
+    <button id="btnClock" class="on"><span id="clockLabel">On</span></button></div></div>
+</div>
+<script>
+"use strict";
+/* ------------------------------------------------------------------ utils */
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function hash2(x, y, s) { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+
+/* ------------------------------------------------------------ palette */
+const FIRE_STOPS = [[0, "#000000"], [0.07, "#1a0603"], [0.16, "#3e0c04"], [0.27, "#6e1606"], [0.38, "#9e2608"],
+  [0.49, "#c83c0a"], [0.59, "#e4560c"], [0.69, "#f2760f"], [0.78, "#fb9618"], [0.86, "#febc2e"],
+  [0.93, "#ffdc58"], [1, "#fff4b4"]].map(([t, c]) => [t, hex(c)]);
+const FIRE_LUT = new Uint8Array(256 * 3);
+for (let i = 0; i < 256; i++) {
+  const t = i / 255; let k = 0;
+  while (k < FIRE_STOPS.length - 2 && FIRE_STOPS[k + 1][0] < t) k++;
+  const [t0, c0] = FIRE_STOPS[k], [t1, c1] = FIRE_STOPS[k + 1];
+  const f = clamp((t - t0) / (t1 - t0), 0, 1);
+  for (let c = 0; c < 3; c++) FIRE_LUT[i * 3 + c] = Math.round(lerp(c0[c], c1[c], f));
+}
+const BRICKS = ["#7c3a2a", "#8a4330", "#6e3224", "#94503a", "#753626", "#83402c", "#662e21", "#8e4834"].map(hex);
+const MORTAR = hex("#3b241c"), MORTAR_DARK = hex("#2e1b15");
+
+/* ------------------------------------------------------------ scene state */
+const cv = document.getElementById("scene");
+const ctx = cv.getContext("2d");
+let S = 4, LW = 0, LH = 0, OX = 0, OY = 0, DW = 0, DH = 0;
+let low, lctx, img, px;          // low-res art buffer
+let staticBg, wallLight, openMask, rimDist;
+let G = {};                     // geometry
+let floorSprite;
+
+const scene = {
+  lit: true,            // target on/off
+  level: 1,             // 0 ember .. 1 full fire (smoothed)
+  target: 1,
+  fadeSecs: 1.6,
+  clock: 0,
+};
+
+function buildGeometry() {
+  const portrait = LH > LW * 1.1;
+  const g = {};
+  g.portrait = portrait;
+  const brickH = 5, brickW = 11;
+  g.brickH = brickH; g.brickW = brickW;
+  // thin dark hearth ledge along the very bottom edge (no floor, rug or cat)
+  g.ledgeRows = 3;
+  g.floorTop = LH - g.ledgeRows;
+  // opening: wide arch that runs from near the top down to the ledge
+  g.cx = Math.floor(LW / 2);
+  if (portrait) {
+    let ow = Math.round(LW * 0.70);
+    if (ow % 2 === 0) ow++;
+    g.ow = ow; g.R = (ow - 1) / 2;
+    g.bottom = g.floorTop;
+    g.spring = g.bottom - Math.round(ow * 1.05);
+    g.top = Math.round(g.spring - g.R);
+  } else {
+    g.top = 4;
+    g.bottom = g.floorTop;
+    // arch radius from the available height, capped so brick wall stays visible on both sides
+    let R = Math.min(Math.round((g.bottom - g.top) * 0.56), Math.floor(LW * 0.27));
+    g.R = R; g.ow = R * 2 + 1;
+    g.spring = g.top + R;
+  }
+  g.left = g.cx - g.R; g.right = g.cx + g.R;
+  G = g;
+}
+
+function inOpening(x, y, inset) {
+  const g = G, inset_ = inset || 0;
+  if (y >= g.bottom) return false;
+  if (y >= g.spring) return x >= g.left + inset_ && x <= g.right - inset_;
+  const dx = x - g.cx, dy = y - g.spring;
+  return dx * dx + dy * dy <= (g.R - inset_) * (g.R - inset_) && y >= g.top + inset_;
+}
+function distToOpeningEdge(x, y) {
+  // signed-ish distance outside the opening boundary (0 on rim)
+  const g = G;
+  if (y >= g.spring) {
+    if (x < g.left) return Math.hypot(g.left - 1 - x, 0);
+    if (x > g.right) return x - g.right - 1;
+    return -1;
+  }
+  const d = Math.hypot(x - g.cx, y - g.spring);
+  return d - g.R - 0.5;
+}
+
+function brickColorAt(x, y, seedOff) {
+  const g = G, bh = g.brickH, bw = g.brickW;
+  const row = Math.floor(y / bh);
+  const ly = y - row * bh;
+  const off = (row & 1) ? Math.floor(bw / 2) : 0;
+  const xx = x + off;
+  const col = Math.floor(xx / bw);
+  const lx = xx - col * bw;
+  if (ly === bh - 1 || lx === bw - 1) {
+    return hash2(x, y, 7 + seedOff) < 0.12 ? MORTAR_DARK : MORTAR;
+  }
+  const pick = hash2(col, row, 3 + seedOff);
+  let c = BRICKS[Math.floor(pick * BRICKS.length)];
+  let f = 1;
+  if (ly === 0) f *= 1.13;                 // top lip catches light
+  if (lx === 0) f *= 1.06;
+  if (ly === bh - 2) f *= 0.86;            // bottom shade
+  if (lx === bw - 2) f *= 0.92;
+  const n = hash2(x, y, 11 + seedOff);
+  if (n < 0.10) f *= 0.82; else if (n > 0.92) f *= 1.12;
+  if (hash2(col, row, 21 + seedOff) < 0.08) f *= 0.78; // occasional darker fired brick
+  return [clamp(c[0] * f, 0, 255), clamp(c[1] * f, 0, 255), clamp(c[2] * f, 0, 255)];
+}
+
+/* --------------------------------------------------------- static scene */
+function buildStatic() {
+  const g = G, N = LW * LH;
+  staticBg = new Uint8ClampedArray(N * 3);
+  wallLight = new Float32Array(N);
+  openMask = new Uint8Array(N);
+  rimDist = new Float32Array(N);
+  // firebox floor line: logs sit above bottom
+  for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) {
+    const i = y * LW + x, o = i * 3;
+    let col;
+    const isFloor = y >= g.floorTop;
+    if (inOpening(x, y)) {
+      openMask[i] = 1;
+      // soot-lined interior: near black, faint brick ghost near rim, lighter ash at bottom
+      const d = y >= g.spring ? Math.min(x - g.left, g.right - x) : (g.R - Math.hypot(x - g.cx, y - g.spring));
+      const depth = clamp(d / 5, 0, 1);
+      const ghost = brickColorAt(x, y, 0);
+      const k = 0.20 * (1 - depth) + 0.03;
+      const soot = hash2(x, y, 41) * 6;
+      col = [ghost[0] * k + soot * 0.6 + 6, ghost[1] * k * 0.8 + soot * 0.4 + 3, ghost[2] * k * 0.7 + 2];
+      if (d < 1.2) col = [col[0] * 0.55, col[1] * 0.55, col[2] * 0.55]; // sooty rim
+    } else if (isFloor) {
+      // dark stone hearth ledge: one shadowed top lip, then a low row of dark stone blocks
+      const fy = y - g.floorTop;
+      if (fy === 0) col = hex("#1a0d09");
+      else {
+        const bw = 9, off = fy >= 2 ? 4 : 0;
+        const xx = x + off, lx = xx % bw;
+        if (lx === bw - 1) col = hex("#140a07");
+        else {
+          const c = hex("#3a221b");
+          let f = fy === 1 ? 1.05 : 0.82;
+          const n = hash2(x, y, 35); if (n < 0.12) f *= 0.85; else if (n > 0.9) f *= 1.12;
+          col = [c[0] * f, c[1] * f, c[2] * f];
+        }
+      }
+    } else {
+      col = brickColorAt(x, y, 0);
+      const rd = distToOpeningEdge(x, y);
+      rimDist[i] = rd;
+      // arch ring: voussoir stones around the rim (2px rim + joints radiating)
+      if (rd >= 0 && rd < 3.2) {
+        let ang;
+        if (y >= g.spring) ang = (x < g.cx ? -Math.PI / 2 : Math.PI / 2) - (y - g.spring) / 40 * (x < g.cx ? -1 : 1) * 0 ; 
+        if (y < g.spring) ang = Math.atan2(y - g.spring, x - g.cx); else ang = (x < g.cx ? Math.PI : 0) + (y - g.spring) * 0.0;
+        let stoneIdx;
+        if (y < g.spring) stoneIdx = Math.floor((ang + Math.PI) / (Math.PI / 9));
+        else stoneIdx = (x < g.cx ? 100 : 200) + Math.floor((y - g.spring) / 6);
+        const joint = y < g.spring
+          ? Math.abs(((ang + Math.PI) / (Math.PI / 9)) - Math.round((ang + Math.PI) / (Math.PI / 9))) < 0.045
+          : ((y - g.spring) % 6 === 5);
+        let c = BRICKS[Math.floor(hash2(stoneIdx, 5, 51) * BRICKS.length)];
+        let f = 1.18;
+        if (rd < 1) f *= 0.72;            // inner edge shadowed/sooty
+        if (rd >= 2.2) f *= 0.80;         // outer edge line
+        if (joint) col = [MORTAR_DARK[0] * 1.1, MORTAR_DARK[1] * 1.1, MORTAR_DARK[2] * 1.1];
+        else col = [c[0] * f, c[1] * f * 0.98, c[2] * f * 0.95];
+      } else if (rd >= 3.2 && rd < 4.2) {
+        col = [col[0] * 0.62, col[1] * 0.62, col[2] * 0.62]; // mortar outline around ring
+      }
+      // subtle vignette toward corners
+      const vx = (x / LW - 0.5) * 2, vy = (y / LH - 0.5) * 2;
+      const vig = 1 - 0.22 * clamp(vx * vx * 0.7 + vy * vy * 0.5 - 0.2, 0, 1);
+      col = [col[0] * vig, col[1] * vig, col[2] * vig];
+    }
+    staticBg[o] = col[0]; staticBg[o + 1] = col[1]; staticBg[o + 2] = col[2];
+  }
+  // light falloff map from the firebox
+  const fy0 = g.bottom - 6;
+  for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) {
+    const i = y * LW + x;
+    const dx = (x - g.cx) / (g.ow * 0.95);
+    let dy;
+    if (y >= g.floorTop) dy = 0.25;
+    else dy = (y - fy0) / (g.ow * 1.05);
+    const d = Math.sqrt(dx * dx + dy * dy);
+    let l = clamp(1 - d, 0, 1); l = l * l * (3 - 2 * l) * Math.sqrt(l);
+    if (openMask[i]) l *= 0.0;
+    wallLight[i] = l;
+  }
+}
+
+/* ------------------------------------------------------------- fire sim */
+let FW = 0, FH = 0, fire, fireCool, fireX0 = 0, fireY0 = 0;
+let fireMask = null; // 0 where logs/coals are drawn (occludes flames)
+function buildFire() {
+  const g = G;
+  fireX0 = g.left; fireY0 = g.top;
+  FW = g.ow; FH = g.bottom - g.top;
+  fire = new Float32Array(FW * FH);
+  fireCool = new Float32Array(FW * FH);
+  // per-column cooling so flames form tongues
+  reseedCool();
+}
+function reseedCool() {
+  for (let x = 0; x < FW; x++) {
+    const v = 0.55 + Math.random() * 0.9;
+    for (let y = 0; y < FH; y++) fireCool[y * FW + x] = v;
+  }
+}
+let fireTick = 0;
+let tongue = null;
+function stepFire() {
+  const g = G;
+  fireTick++;
+  const lvl = scene.level;
+  if (!tongue || tongue.length !== FW) { tongue = new Float32Array(FW); for (let x = 0; x < FW; x++) tongue[x] = Math.random(); }
+  for (let x = 0; x < FW; x++) {
+    const tgt = 0.5 + 0.5 * Math.sin(x * 0.72 + fireTick * 0.06 + 1.3 * Math.sin(fireTick * 0.017)) * Math.sin(x * 0.31 - fireTick * 0.037 + 1.7);
+    tongue[x] += (tgt - tongue[x]) * 0.14 + (Math.random() - 0.5) * 0.14;
+    tongue[x] = clamp(tongue[x], 0, 1);
+  }
+  const srcTop = FH - 9;
+  for (let y = srcTop; y < FH; y++) for (let x = 0; x < FW; x++) {
+    const sx = x + fireX0, sy = y + fireY0;
+    if (!inOpening(sx, sy, 1)) { fire[y * FW + x] = 0; continue; }
+    const edge = Math.abs(x + 0.5 - FW / 2) / (FW / 2);
+    const env = 1 - 0.55 * Math.pow(edge, 2.2);
+    const base = (0.72 + 0.46 * tongue[x]) * env * (0.92 + 0.08 * Math.random());
+    fire[y * FW + x] = Math.max(fire[y * FW + x] * 0.5, base * lvl);
+  }
+  for (let y = 0; y < srcTop; y++) for (let x = 0; x < FW; x++) {
+    const sx = x + fireX0, sy = y + fireY0;
+    if (!inOpening(sx, sy, 1)) { fire[y * FW + x] = 0; continue; }
+    const drift = Math.sin(fireTick * 0.07 + y * 0.25) * 1.2;
+    const r = Math.floor(Math.random() * 3) - 1 + (Math.random() < Math.abs(drift) * 0.4 ? Math.sign(drift) : 0);
+    const srcX = clamp(x + r, 0, FW - 1);
+    const below = fire[(y + 1) * FW + srcX];
+    const below2 = fire[Math.min(FH - 1, y + 2) * FW + srcX];
+    let v = below * 0.7 + below2 * 0.3;
+    const up = (srcTop - y) / srcTop;
+    const tg = tongue[x];
+    let cool = 0.001 + 0.021 * Math.pow(1 - tg, 1.3) + 0.001 * up * up;
+    cool *= 0.75 + Math.random() * 0.5;
+    const sideDist = y >= g.spring - fireY0 ? Math.min(sx - g.left, g.right - sx) : g.R - Math.hypot(sx - g.cx, sy - g.spring);
+    if (sideDist < 6) cool += (6 - sideDist) * 0.012;
+    v -= cool + Math.random() * 0.02;
+    fire[y * FW + x] = v < 0 ? 0 : v;
+  }
+}
+
+/* logs & grate */
+let logs = []; // list of log segments with crack pixels
+function buildLogs() {
+  const g = G;
+  logs = [];
+  const w = g.ow;
+  const baseY = g.bottom - 1;
+  // coal bed
+  // back log, front logs
+  const mk = (x0, x1, yTop, thick, tone, tilt) => ({ x0, x1, yTop, thick, tone, tilt, cracks: [] });
+  logs.push(mk(g.left + 3, g.right - 3, baseY - 13, 5, 0, 0));            // back log
+  logs.push(mk(g.left + 1, g.cx + 4, baseY - 8, 6, 1, -0.0));            // front left
+  logs.push(mk(g.cx - 5, g.right - 1, baseY - 7, 6, 2, 0));              // front right
+  logs.push(mk(g.left + 6, g.right - 7, baseY - 18, 4, 1, 0));           // top small log
+  for (const L of logs) {
+    const rnd = mulberry32(Math.floor(L.x0 * 31 + L.yTop * 7));
+    const n = Math.floor((L.x1 - L.x0) / 3);
+    for (let k = 0; k < n; k++) {
+      const cx = Math.floor(L.x0 + 2 + rnd() * (L.x1 - L.x0 - 4));
+      const cy = Math.floor(L.yTop + 1 + rnd() * (L.thick - 2));
+      const len = 1 + Math.floor(rnd() * 3);
+      const horiz = rnd() < 0.6;
+      L.cracks.push({ x: cx, y: cy, len, horiz, ph: rnd() * 6.28, sp: 0.8 + rnd() * 1.6 });
+    }
+  }
+}
+const LOG_TONES = [
+  { top: hex("#6a3c22"), mid: hex("#4e2a18"), bot: hex("#2e180e"), end: hex("#8a5a34"), char: hex("#1c100b") },
+  { top: hex("#74442a"), mid: hex("#55301c"), bot: hex("#321a0f"), end: hex("#94643c"), char: hex("#1e110c") },
+  { top: hex("#623820"), mid: hex("#482818"), bot: hex("#2a160d"), end: hex("#825434"), char: hex("#1a0e0a") },
+];
+
+/* sparks */
+let sparks = [];
+function spawnSpark() {
+  const g = G;
+  sparks.push({
+    x: g.cx + (Math.random() - 0.5) * g.ow * 0.55,
+    y: g.bottom - 8 - Math.random() * 6,
+    vx: (Math.random() - 0.5) * 3,
+    vy: -(7 + Math.random() * 9),
+    life: 0, max: 1.2 + Math.random() * 1.6,
+    ph: Math.random() * 6.28,
+  });
+}
+
+/* ------------------------------------------------------------- layout */
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  DW = window.innerWidth; DH = window.innerHeight;
+  cv.width = Math.round(DW * dpr); cv.height = Math.round(DH * dpr);
+  // choose art pixel size: ~4 CSS px on phones, chunkier on big screens
+  const longSide = Math.max(DW, DH);
+  let cssBlock = longSide / 211;
+  S = Math.max(2, Math.round(cssBlock));
+  LW = Math.ceil(DW / S); LH = Math.ceil(DH / S);
+  OX = Math.floor((DW - LW * S) / 2); OY = Math.floor((DH - LH * S) / 2);
+  low = document.createElement("canvas"); low.width = LW; low.height = LH;
+  lctx = low.getContext("2d", { willReadFrequently: true });
+  img = lctx.createImageData(LW, LH);
+  px = img.data;
+  buildGeometry();
+  buildStatic();
+  buildFire();
+  buildLogs();
+  computeFireMask();
+  // warm the fire
+  for (let i = 0; i < 40; i++) stepFire();
+  ctx.imageSmoothingEnabled = false;
+}
+
+/* ------------------------------------------------------------- drawing */
+function putPx(x, y, r, g, b) {
+  x |= 0; y |= 0;
+  if (x < 0 || y < 0 || x >= LW || y >= LH) return;
+  const o = (y * LW + x) * 4;
+  px[o] = r; px[o + 1] = g; px[o + 2] = b; px[o + 3] = 255;
+}
+function blendPx(x, y, r, g, b, a) {
+  x = Math.round(x); y = Math.round(y);
+  if (x < 0 || y < 0 || x >= LW || y >= LH || a <= 0) return;
+  const o = (y * LW + x) * 4;
+  px[o] = lerp(px[o], r, a); px[o + 1] = lerp(px[o + 1], g, a); px[o + 2] = lerp(px[o + 2], b, a);
+}
+
+let flick = 1, flickTarget = 1, glowAvg = 0;
+function computeFireMask() {
+  const g = G;
+  fireMask = new Uint8Array(LW * LH).fill(1);
+  for (const L of logs) for (let x = Math.floor(L.x0); x <= Math.floor(L.x1); x++) for (let j = 0; j < L.thick; j++) {
+    const y = L.yTop + j;
+    if (y >= 0 && y < LH && x >= 0 && x < LW) fireMask[y * LW + x] = 0;
+  }
+  for (let y = g.bottom - 3; y < g.bottom; y++) for (let x = 0; x < LW; x++) fireMask[y * LW + x] = 0;
+}
+function drawLogsAndGrate(t, lvl, lightK, withGrate) {
+  const g = G;
+  const shade = 0.22 + 0.78 * lightK; // logs dim in ember mode, but cracks glow
+  for (let li = 0; li < logs.length; li++) {
+    const L = logs[li], T = LOG_TONES[L.tone];
+    for (let x = Math.floor(L.x0); x <= Math.floor(L.x1); x++) {
+      for (let j = 0; j < L.thick; j++) {
+        const y = L.yTop + j;
+        if (!inOpening(x, y, 0)) continue;
+        let c = j === 0 ? T.top : j === L.thick - 1 ? T.bot : T.mid;
+        const n = hash2(x, y, 61 + li);
+        let f = n < 0.15 ? 0.85 : n > 0.88 ? 1.12 : 1;
+        // charred ends
+        if (x - L.x0 < 2 || L.x1 - x < 2) { c = T.char; f = 1.2; }
+        // underside catches coal glow
+        let r = c[0] * f * shade, gg = c[1] * f * shade, b = c[2] * f * shade;
+        if (j === L.thick - 1) { r += 60 * lightK * flick; gg += 18 * lightK * flick; }
+        putPx(x, y, r, gg, b);
+      }
+    }
+    // end grain rings
+    const ex = Math.floor(L.x1) - 1;
+    if (inOpening(ex, L.yTop + 2)) blendPx(ex, L.yTop + Math.floor(L.thick / 2), 120 * shade, 80 * shade, 50 * shade, 0.6);
+    for (const cr of L.cracks) {
+      const pulse = 0.55 + 0.45 * Math.sin(t * cr.sp + cr.ph);
+      const glow = (0.35 + 0.65 * lvl) * pulse;
+      for (let k = 0; k < cr.len; k++) {
+        const x = cr.x + (cr.horiz ? k : 0), y = cr.y + (cr.horiz ? 0 : k);
+        if (x > L.x1 - 2 || !inOpening(x, y)) continue;
+        const idx = Math.floor(clamp(glow, 0, 1) * 200 + 30);
+        blendPx(x, y, FIRE_LUT[idx * 3], FIRE_LUT[idx * 3 + 1], FIRE_LUT[idx * 3 + 2], 0.85);
+      }
+    }
+  }
+  // coal bed: glowing coals along the bottom inside the grate
+  const y0 = g.bottom - 3;
+  for (let y = y0; y < g.bottom; y++) for (let x = g.left + 1; x <= g.right - 1; x++) {
+    if (!inOpening(x, y)) continue;
+    const n = hash2(x, y, 71);
+    const pulse = 0.5 + 0.5 * Math.sin(t * (1.1 + n * 1.5) + n * 20);
+    let v = (0.35 + 0.45 * n) * (0.55 + 0.45 * pulse);
+    v *= 0.45 + 0.55 * lvl;
+    v *= 0.9 + 0.1 * flick;
+    const idx = Math.floor(clamp(v, 0, 1) * 215);
+    // coal gaps darker
+    const gap = hash2(Math.floor(x / 2), y, 72) < 0.25;
+    putPx(x, y, FIRE_LUT[idx * 3] * (gap ? 0.45 : 1), FIRE_LUT[idx * 3 + 1] * (gap ? 0.4 : 1), FIRE_LUT[idx * 3 + 2] * (gap ? 0.4 : 1));
+  }
+  if (withGrate !== false) drawGrate(t, lvl, lightK);
+}
+
+function drawGrate(t, lvl, lightK) {
+  const g = G;
+  // cast-iron grate: horizontal rail with vertical bars in front
+  const iron = hex("#141013"), ironHi = hex("#3a2c2a");
+  const railY = g.bottom - 5;
+  for (let x = g.left + 1; x <= g.right - 1; x++) {
+    putPx(x, railY, iron[0] + 30 * lightK, iron[1] + 14 * lightK, iron[2] + 6 * lightK);
+    putPx(x, railY + 1, iron[0], iron[1], iron[2]);
+  }
+  for (let x = g.left + 4; x <= g.right - 3; x += 6) {
+    for (let y = railY - 4; y < g.bottom; y++) {
+      putPx(x, y, iron[0] + 10 * lightK, iron[1] + 5 * lightK, iron[2]);
+    }
+    // feet
+    putPx(x - 1, g.bottom - 1, iron[0], iron[1], iron[2]);
+    putPx(x + 1, g.bottom - 1, iron[0], iron[1], iron[2]);
+  }
+  // andirons on the ends
+  for (const ax of [g.left + 2, g.right - 2]) {
+    for (let y = g.bottom - 12; y < g.bottom; y++) putPx(ax, y, iron[0] + 8 * lightK, iron[1], iron[2]);
+    putPx(ax, g.bottom - 13, ironHi[0] + 40 * lightK, ironHi[1] + 20 * lightK, ironHi[2]);
+  }
+}
+
+function renderFrame(t, dt) {
+  const g = G;
+  const lvl = scene.level;
+  // flicker
+  if (Math.random() < 0.25) flickTarget = 0.86 + Math.random() * 0.26;
+  flick = lerp(flick, flickTarget, 0.18);
+  const lightK = (0.06 + 0.94 * lvl) * flick;
+
+  // base: static, plus fire light on walls/floor
+  for (let i = 0, o = 0; i < LW * LH; i++, o += 4) {
+    const l = wallLight[i] * lightK;
+    const r = staticBg[i * 3], gg = staticBg[i * 3 + 1], b = staticBg[i * 3 + 2];
+    const amb = 0.10 + 0.90 * clamp(0.25 + 0.75 * lvl, 0, 1); // room goes dark in ember mode
+    px[o] = r * amb + l * 150;
+    px[o + 1] = gg * amb + l * 62;
+    px[o + 2] = b * amb + l * 16;
+    px[o + 3] = 255;
+  }
+  // firebox interior lit by the flames
+  for (let y = g.top; y < g.bottom; y++) for (let x = g.left; x < g.right + 1; x++) {
+    const i = y * LW + x;
+    if (!openMask[i]) continue;
+    const o = i * 4;
+    const vdep = clamp((y - g.top) / (g.bottom - g.top), 0, 1);
+    const l = (0.10 + 0.55 * vdep * vdep) * lvl * flick;
+    px[o] += l * 120; px[o + 1] += l * 40; px[o + 2] += l * 8;
+  }
+
+  drawLogsAndGrate(t, lvl, 0.08 + 0.92 * lvl, false);
+
+  // flames (drawn over the logs so tongues lick up around and in front of the wood)
+  for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
+    const sx = x + fireX0, sy = y + fireY0;
+    if (!inOpening(sx, sy, 1)) continue;
+    const v = fire[y * FW + x];
+    if (v < 0.06) continue;
+    if (v < 0.17) continue;
+    let q = clamp((v - 0.12) / 0.80, 0, 1);
+    q = Math.floor(Math.pow(q, 0.72) * 8) / 8 + 0.12;
+    const idx = Math.floor(clamp(q, 0, 1) * 255);
+    let a = 1;
+    if (sy > g.bottom - 16) a *= 0.62 + 0.38 * clamp((g.bottom - 8 - sy) / 8, 0, 1);
+    if (fireMask[sy * LW + sx]) blendPx(sx, sy, FIRE_LUT[idx * 3], FIRE_LUT[idx * 3 + 1], FIRE_LUT[idx * 3 + 2], a);
+  }
+  drawGrate(t, lvl, 0.08 + 0.92 * lvl);
+
+  // single ember in off state
+  const emberK = clamp(1 - lvl / 0.35, 0, 1);
+  if (emberK > 0) {
+    const ex = g.cx + 2, ey = g.bottom - 9;
+    const p = 0.5 + 0.5 * Math.sin(t * 1.1) * Math.sin(t * 0.37 + 1);
+    const core = 0.45 + 0.55 * p;
+    blendPx(ex, ey, 255, 90 + 60 * p, 30, emberK);
+    blendPx(ex + 1, ey, 230 * core, 60 * core, 16, emberK * 0.9);
+    blendPx(ex, ey - 1, 200 * core, 50 * core, 12, emberK * 0.6);
+    for (const [dx, dy] of [[-1, 0], [2, 0], [0, 1], [1, 1], [1, -1], [-1, 1]])
+      blendPx(ex + dx, ey + dy, 190, 40, 10, emberK * 0.25 * core);
+    // faint glow on nearby logs
+    for (let y = ey - 3; y <= ey + 3; y++) for (let x = ex - 4; x <= ex + 5; x++) {
+      const d = Math.hypot(x - ex, y - ey);
+      if (d < 1.5 || !inOpening(x, y)) continue;
+      blendPx(x, y, 200, 50, 12, emberK * 0.18 * core * clamp(1 - d / 5, 0, 1));
+    }
+  }
+
+
+  // sparks
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i];
+    s.life += dt;
+    if (s.life > s.max) { sparks.splice(i, 1); continue; }
+    s.x += (s.vx + Math.sin(s.life * 5 + s.ph) * 4) * dt;
+    s.y += s.vy * dt;
+    s.vy += 1.5 * dt;
+    const k = 1 - s.life / s.max;
+    if (!inOpening(Math.round(s.x), Math.round(s.y), 1) && s.y > g.top) continue;
+    const col = k > 0.5 ? [255, 214, 110] : [240, 120, 40];
+    blendPx(s.x, s.y, col[0], col[1], col[2], clamp(k * 1.4, 0, 1) * lvl);
+  }
+
+  lctx.putImageData(img, 0, 0);
+  ctx.fillStyle = "#0a0605";
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.imageSmoothingEnabled = false;
+  const dpr = cv.width / DW;
+  ctx.drawImage(low, 0, 0, LW, LH, OX * dpr, OY * dpr, LW * S * dpr, LH * S * dpr);
+}
+
+/* ------------------------------------------------------------- audio */
+const audio = {
+  ctx: null, master: null, unlocked: false, wantOn: true, crackleTimer: null, breathTimer: null,
+  level: 0,
+};
+function makeNoiseBuffer(ac, kind, seconds) {
+  const len = Math.floor(ac.sampleRate * seconds);
+  const buf = ac.createBuffer(1, len, ac.sampleRate);
+  const d = buf.getChannelData(0);
+  if (kind === "brown") {
+    let last = 0;
+    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; }
+  } else if (kind === "pink") {
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.96900 * b2 + w * 0.1538520;
+      b3 = 0.86650 * b3 + w * 0.3104856; b4 = 0.55000 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.0168980;
+      d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926;
+    }
+  } else {
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+  return buf;
+}
+function initAudio() {
+  if (audio.ctx) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  const ac = new AC();
+  audio.ctx = ac;
+  const master = ac.createGain(); master.gain.value = 0;
+  const comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -14; comp.ratio.value = 4;
+  master.connect(comp); comp.connect(ac.destination);
+  audio.master = master;
+
+  // rumble: brown noise -> lowpass 180 Hz, slow breathing gain
+  const rumble = ac.createBufferSource(); rumble.buffer = makeNoiseBuffer(ac, "brown", 6); rumble.loop = true;
+  const rlp = ac.createBiquadFilter(); rlp.type = "lowpass"; rlp.frequency.value = 190; rlp.Q.value = 0.8;
+  const rg = ac.createGain(); rg.gain.value = 0.55;
+  rumble.connect(rlp); rlp.connect(rg); rg.connect(master); rumble.start();
+  audio.rumbleGain = rg;
+
+  // body: pink noise band 300-900Hz, gentle
+  const body = ac.createBufferSource(); body.buffer = makeNoiseBuffer(ac, "pink", 5); body.loop = true;
+  const bp = ac.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 520; bp.Q.value = 0.6;
+  const bg = ac.createGain(); bg.gain.value = 0.16;
+  body.connect(bp); bp.connect(bg); bg.connect(master); body.start();
+  audio.bodyGain = bg;
+
+  // whoosh/hiss: pink noise band ~2.4kHz, softly modulated
+  const hiss = ac.createBufferSource(); hiss.buffer = makeNoiseBuffer(ac, "pink", 4); hiss.loop = true;
+  const hp = ac.createBiquadFilter(); hp.type = "bandpass"; hp.frequency.value = 2400; hp.Q.value = 0.7;
+  const hg = ac.createGain(); hg.gain.value = 0.035;
+  hiss.connect(hp); hp.connect(hg); hg.connect(master); hiss.start();
+  audio.hissGain = hg;
+  audio.crackleBuf = makeNoiseBuffer(ac, "white", 0.5);
+
+  scheduleBreath();
+  scheduleCrackle();
+}
+function scheduleBreath() {
+  const ac = audio.ctx; if (!ac) return;
+  const t = ac.currentTime;
+  const r = 0.42 + Math.random() * 0.3;
+  audio.rumbleGain.gain.setTargetAtTime(r, t, 0.6 + Math.random() * 0.8);
+  audio.bodyGain.gain.setTargetAtTime(0.11 + Math.random() * 0.1, t, 0.5 + Math.random() * 0.6);
+  audio.hissGain.gain.setTargetAtTime(0.02 + Math.random() * 0.035, t, 0.3 + Math.random() * 0.5);
+  audio.breathTimer = setTimeout(scheduleBreath, 700 + Math.random() * 1600);
+}
+function pop(when, strength) {
+  const ac = audio.ctx;
+  const src = ac.createBufferSource(); src.buffer = audio.crackleBuf;
+  const dur = 0.006 + Math.random() * 0.03 * (1.4 - strength * 0.4);
+  const f = ac.createBiquadFilter();
+  const kind = Math.random();
+  if (kind < 0.55) { f.type = "bandpass"; f.frequency.value = 1200 + Math.random() * 3800; f.Q.value = 1.2 + Math.random() * 3; }
+  else if (kind < 0.85) { f.type = "highpass"; f.frequency.value = 2500 + Math.random() * 3500; }
+  else { f.type = "lowpass"; f.frequency.value = 700 + Math.random() * 900; }   // dull woody knock
+  const g = ac.createGain();
+  const peak = strength * (0.25 + Math.random() * 0.55);
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.001, peak), when + 0.0015);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + dur + 0.01);
+  src.connect(f); f.connect(g); g.connect(audio.master);
+  src.start(when, Math.random() * 0.4); src.stop(when + dur + 0.03);
+}
+function scheduleCrackle() {
+  const ac = audio.ctx; if (!ac) return;
+  const lvl = scene.level;
+  if (lvl > 0.15 && audio.level > 0.01) {
+    const now = ac.currentTime + 0.02;
+    const r = Math.random();
+    if (r < 0.12) { // crisp double-pop
+      pop(now, 1.0); pop(now + 0.035 + Math.random() * 0.05, 0.7 + Math.random() * 0.3);
+    } else if (r < 0.2) { // louder snap with tiny sizzle tail
+      pop(now, 1.3);
+      for (let k = 0; k < 3; k++) pop(now + 0.03 + Math.random() * 0.12, 0.2);
+    } else pop(now, 0.35 + Math.random() * 0.5);
+  }
+  const gap = (45 + Math.random() * 190) / Math.max(0.3, lvl);
+  audio.crackleTimer = setTimeout(scheduleCrackle, gap);
+}
+function updateAudioTarget(fade) {
+  if (!audio.ctx) return;
+  const on = audio.wantOn && audio.unlocked && scene.target > 0.5;
+  const t = audio.ctx.currentTime;
+  const goal = on ? 0.9 : 0;
+  audio.master.gain.cancelScheduledValues(t);
+  audio.master.gain.setTargetAtTime(goal, t, (fade || (on ? 1.5 : 1.0)) / 3);
+  audio.targetOn = on;
+}
+function unlockAudio() {
+  initAudio();
+  if (!audio.ctx) return;
+  const p = audio.ctx.resume();
+  // iOS: play a silent buffer to fully unlock
+  try {
+    const b = audio.ctx.createBuffer(1, 1, 22050);
+    const s = audio.ctx.createBufferSource(); s.buffer = b; s.connect(audio.ctx.destination); s.start(0);
+  } catch (e) {}
+  const done = () => { audio.unlocked = audio.ctx.state === "running"; updatePill(); updateAudioTarget(1.5); };
+  if (p && p.then) p.then(done, done); else done();
+}
+
+/* ------------------------------------------------------------- wake lock */
+let wakeLock = null;
+async function requestWake() {
+  if (!("wakeLock" in navigator) || !scene.lit && scene.target < 0.5) return;
+  if (document.visibilityState !== "visible") return;
+  try { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => { wakeLock = null; }); } catch (e) { wakeLock = null; }
+}
+function releaseWake() { if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; } }
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    if (scene.target > 0.5) requestWake();
+    if (audio.ctx && audio.unlocked) audio.ctx.resume().catch(() => {});
+    updateClock();
+  }
+});
+
+/* ------------------------------------------------------------- UI */
+const hud = document.getElementById("hud");
+const pill = document.getElementById("soundPill");
+const clockEl = document.getElementById("clock");
+const timerLeftEl = document.getElementById("timerLeft");
+const btnFire = document.getElementById("btnFire");
+const btnSound = document.getElementById("btnSound");
+const btnClock = document.getElementById("btnClock");
+const timerBtns = [...document.querySelectorAll("[data-timer]")];
+let hudTimer = null, hudVisible = false;
+let clockOn = true;
+const timer = { minutes: 0, endsAt: 0, expired: false };
+
+function showHud(auto) {
+  hudVisible = true; hud.classList.add("show");
+  clearTimeout(hudTimer);
+  if (auto !== false) hudTimer = setTimeout(hideHud, 4000);
+}
+function hideHud() { hudVisible = false; hud.classList.remove("show"); clearTimeout(hudTimer); }
+function toggleHud() { if (hudVisible) hideHud(); else showHud(); }
+
+function updatePill() {
+  const need = audio.wantOn && !audio.unlocked && scene.target > 0.5;
+  pill.classList.toggle("show", need);
+}
+function syncButtons() {
+  btnFire.classList.toggle("on", scene.lit);
+  document.getElementById("fireLabel").textContent = scene.lit ? "On" : "Ember";
+  btnSound.classList.toggle("on", audio.wantOn);
+  document.getElementById("soundLabel").textContent = audio.wantOn ? "On" : "Off";
+  btnClock.classList.toggle("on", clockOn);
+  document.getElementById("clockLabel").textContent = clockOn ? "On" : "Off";
+  clockEl.classList.toggle("hidden", !clockOn);
+  for (const b of timerBtns) b.classList.toggle("on", +b.dataset.timer === timer.minutes && !timer.expired);
+  document.body.classList.toggle("ember", scene.target < 0.5);
+}
+function setFire(on, fadeSecs) {
+  scene.lit = on; scene.target = on ? 1 : 0;
+  scene.fadeSecs = fadeSecs || (on ? 2.2 : 1.6);
+  if (on) {
+    if (timer.expired) { timer.expired = false; timer.minutes = 0; timer.endsAt = 0; }
+    requestWake();
+  } else {
+    releaseWake();
+    if (timer.minutes && !timer.expired) { timer.minutes = 0; timer.endsAt = 0; }
+  }
+  updateAudioTarget(on ? 2.0 : Math.max(1.2, scene.fadeSecs * 0.8));
+  syncButtons(); updatePill(); updateTimerLabel();
+}
+function setTimer(min) {
+  if (min > 0) {
+    timer.minutes = min; timer.expired = false;
+    timer.endsAt = performance.now() + min * 60000;
+    if (!scene.lit) setFire(true);
+  } else { timer.minutes = 0; timer.endsAt = 0; timer.expired = false; }
+  syncButtons(); updateTimerLabel();
+}
+function updateTimerLabel() {
+  if (timer.minutes && !timer.expired && timer.endsAt) {
+    const rem = Math.max(0, timer.endsAt - performance.now());
+    const s = Math.ceil(rem / 1000);
+    const mm = Math.floor(s / 60), ss = s % 60;
+    timerLeftEl.textContent = mm + ":" + String(ss).padStart(2, "0");
+    timerLeftEl.classList.add("show");
+    if (rem <= 0) expireTimer();
+  } else timerLeftEl.classList.remove("show");
+}
+function expireTimer() {
+  if (timer.expired) return;
+  timer.expired = true;
+  scene.lit = false; scene.target = 0; scene.fadeSecs = 4.0;
+  releaseWake();
+  updateAudioTarget(4.0);
+  hideHud();
+  syncButtons(); updatePill();
+  timerLeftEl.classList.remove("show");
+}
+function updateClock() {
+  const d = new Date();
+  let h = d.getHours(); const m = d.getMinutes();
+  const ap = h >= 12 ? "PM" : "AM";
+  h = h % 12; if (h === 0) h = 12;
+  document.getElementById("clockTime").textContent = h + ":" + String(m).padStart(2, "0");
+  document.getElementById("clockAmpm").textContent = ap;
+}
+
+btnFire.addEventListener("click", e => { e.stopPropagation(); setFire(!scene.lit); showHud(); });
+btnSound.addEventListener("click", e => {
+  e.stopPropagation();
+  if (!audio.unlocked) { audio.wantOn = true; unlockAudio(); }
+  else audio.wantOn = !audio.wantOn;
+  updateAudioTarget(audio.wantOn ? 1.2 : 0.8);
+  syncButtons(); updatePill(); showHud();
+});
+btnClock.addEventListener("click", e => { e.stopPropagation(); clockOn = !clockOn; syncButtons(); showHud(); });
+for (const b of timerBtns) b.addEventListener("click", e => { e.stopPropagation(); setTimer(+b.dataset.timer); showHud(); });
+hud.addEventListener("pointerdown", e => { e.stopPropagation(); clearTimeout(hudTimer); });
+hud.addEventListener("pointerup", e => { e.stopPropagation(); showHud(); });
+
+// tap / double-tap detection
+let lastTap = 0, lastTapPos = null, singleTimer = null;
+function logicalFromClient(cx, cy) { return [(cx - OX) / S, (cy - OY) / S]; }
+function onTap(cx, cy) {
+  const now = performance.now();
+  if (!audio.unlocked && audio.wantOn) unlockAudio();
+  const isDouble = now - lastTap < 320 && lastTapPos && Math.hypot(cx - lastTapPos[0], cy - lastTapPos[1]) < 40;
+  if (isDouble) {
+    clearTimeout(singleTimer); singleTimer = null; lastTap = 0;
+    const [lx, ly] = logicalFromClient(cx, cy);
+    if (inOpening(Math.floor(lx), Math.floor(ly)) || nearFirebox(lx, ly)) setFire(!scene.lit);
+    return;
+  }
+  lastTap = now; lastTapPos = [cx, cy];
+  clearTimeout(singleTimer);
+  singleTimer = setTimeout(() => { singleTimer = null; toggleHud(); }, 300);
+}
+function nearFirebox(lx, ly) {
+  const g = G;
+  return lx >= g.left - 4 && lx <= g.right + 4 && ly >= g.top - 4 && ly <= g.bottom + 2;
+}
+let downTarget = null;
+window.addEventListener("pointerdown", e => {
+  if (hud.contains(e.target)) { downTarget = "hud"; return; }
+  downTarget = "scene";
+});
+window.addEventListener("pointerup", e => {
+  if (downTarget !== "scene") { downTarget = null; return; }
+  downTarget = null;
+  onTap(e.clientX, e.clientY);
+});
+
+/* ------------------------------------------------------------- loop */
+let last = performance.now(), acc = 0, sparkAcc = 0, frames = 0;
+const STEP = 1 / 18;
+function loop(now) {
+  let dt = Math.min(0.1, (now - last) / 1000); last = now;
+  scene.clock += dt;
+  // level smoothing
+  const rate = dt / Math.max(0.2, scene.fadeSecs);
+  if (scene.level < scene.target) scene.level = Math.min(scene.target, scene.level + rate * 1.0);
+  else if (scene.level > scene.target) scene.level = Math.max(scene.target, scene.level - rate);
+  // ease
+  acc += dt;
+  let steps = 0;
+  while (acc >= STEP && steps < 3) { stepFire(); acc -= STEP; steps++; }
+  sparkAcc += dt * scene.level;
+  while (sparkAcc > 0.38) { sparkAcc -= 0.25 + Math.random() * 0.5; if (scene.level > 0.3) spawnSpark(); }
+  renderFrame(scene.clock, dt);
+  frames++;
+  requestAnimationFrame(loop);
+}
+setInterval(updateTimerLabel, 250);
+setInterval(updateClock, 5000);
+
+window.addEventListener("resize", resize);
+window.addEventListener("orientationchange", () => setTimeout(resize, 150));
+
+resize();
+updateClock();
+syncButtons();
+updatePill();
+requestWake();
+requestAnimationFrame(loop);
+
+// test / debug hooks (no UI)
+window.__hearth = {
+  state: () => ({ lit: scene.lit, target: scene.target, level: scene.level, timerMinutes: timer.minutes, timerExpired: timer.expired,
+    timerRemainingMs: timer.endsAt ? Math.max(0, timer.endsAt - performance.now()) : 0, sound: audio.wantOn, unlocked: audio.unlocked,
+    audioState: audio.ctx ? audio.ctx.state : "none", masterGain: audio.master ? audio.master.gain.value : 0, clockOn, hudVisible,
+    wakeLock: !!wakeLock, LW, LH, S, frames }),
+  setTimerRemaining: ms => { if (timer.endsAt) { timer.endsAt = performance.now() + ms; updateTimerLabel(); } },
+  expire: () => expireTimer(),
+  geometry: () => Object.assign({}, G, { OX, OY, S }),
+};
+</script>
+</body>
+</html>
